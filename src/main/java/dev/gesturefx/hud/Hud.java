@@ -435,7 +435,7 @@ public final class Hud {
         new Entry("PEACE", "index + middle finger up", "GOLD STARS", "Peace", 0),
         new Entry("ROCK ON", "index + pinky up", "FIREWORKS", "Rock on", 0),
         new Entry("OPEN PALM", "all fingers spread", "RAINBOW SHOCKWAVES", "Open palm", 0),
-        new Entry("CLAP", "bring both hands together fast", "SHOCKWAVE + SHAKE", "-", 0),
+        new Entry("CLAP", "press hands together or fold them", "SHOCKWAVE + SHAKE", "-", 0),
         new Entry("FIST", "closed fist, thumb tucked", "FLAMES", "Fist", 1),
         new Entry("I LOVE YOU", "thumb + index + pinky", "HEART RAIN", "I love you", 1),
         new Entry("POINTING", "index finger only", "TRAIL OF HEARTS", "Pointing", 1),

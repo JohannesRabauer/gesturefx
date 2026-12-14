@@ -185,12 +185,14 @@ public final class FaceAnalyzer {
             lastSmileEv = now;
             events.add(new Event("SMILE", "BIG SMILE", cx, cy));
         }
-        surpriseHold = (mouth > 0.45 && brow > 0.45) ? surpriseHold + dt : 0;
+        surpriseHold = (mouth > 0.55 && smile < 0.6 && brow > 0.45) ? surpriseHold + dt : 0;
         if (surpriseHold > 0.3 && now - lastSurpriseEv > 2.5) {
             lastSurpriseEv = now;
             events.add(new Event("SURPRISE", "SURPRISE", cx, cy));
         }
-        mouthHold = mouth > 0.5 ? mouthHold + dt : 0;
+        // really open (not just a toothy smile): high threshold, and a smile must not be the reason the lips part
+        boolean wideNow = mouthHold > 0 ? mouth > 0.62 && smile < 0.8 : mouth > 0.75 && smile < 0.6;
+        mouthHold = wideNow ? mouthHold + dt : 0;
         if (mouthHold > 0.6 && now - lastMouthEv > 4) {
             lastMouthEv = now;
             events.add(new Event("MOUTH", "MOUTH OPEN", f.x[LIP_TOP], f.y[LIP_TOP]));

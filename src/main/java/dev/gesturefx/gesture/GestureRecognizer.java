@@ -29,6 +29,7 @@ public final class GestureRecognizer {
         {RING_MCP, RING_PIP, RING_DIP, RING_TIP}, {PINKY_MCP, PINKY_PIP, PINKY_DIP, PINKY_TIP}};
 
     private final boolean[] ext = new boolean[4];
+    private final double[] score = new double[4];
     private boolean thumbOut, thumbUp, pinch;
 
     public void reset() {
@@ -43,6 +44,12 @@ public final class GestureRecognizer {
             ext[f] = s > (ext[f] ? FINGER_EXIT : FINGER_ENTER);
         }
         boolean index = ext[0], middle = ext[1], ring = ext[2], pinky = ext[3];
+        for (int f = 0; f < 4; f++) score[f] = fingerScore(h, FINGERS[f]);
+        // peace is forgiving: a half-raised middle finger still counts when ring and pinky are clearly folded
+        if (!middle && !ring && !pinky && score[0] > 0.5 && score[1] > 0.42 && score[2] < 0.35 && score[3] < 0.35) {
+            middle = true;
+            ext[1] = true;
+        }
         double ts = thumbScore(h, size);
         thumbOut = ts > (thumbOut ? THUMB_EXIT : THUMB_ENTER);
         int four = (index ? 1 : 0) + (middle ? 1 : 0) + (ring ? 1 : 0) + (pinky ? 1 : 0);
