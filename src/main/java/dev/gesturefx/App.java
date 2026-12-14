@@ -228,6 +228,7 @@ public final class App {
         HandSlots handSlots = new HandSlots();
         ClapDetector clap = new ClapDetector();
         FaceAnalyzer analyzer = new FaceAnalyzer();
+        final EyeDiag eyeDiag = EyeDiag.openIfEnabled(); // null unless -Dgesturefx.eyeLog=true
         EventLog log = new EventLog(12);
         EffectManager fx = new EffectManager();
         SaberTracker saberTracker = new SaberTracker();
@@ -320,6 +321,7 @@ public final class App {
                     // 4. effects
                     BufferedImage img = toImage(bgr);
                     int w = img.getWidth(), h = img.getHeight();
+                    final double faceLuma = eyeDiag != null ? EyeDiag.faceLuma(img, face) : 0; // before anything is drawn
                     Snapshot snap = analyzer.snapshot(t);
                     double[] c = md == GestureMode.CHEER ? clap.update(hands, t) : null;
                     if (c != null) {
@@ -404,6 +406,13 @@ public final class App {
                     fx.updateSaber(saberState, dt);
                     if (saberState.active() != wasSaber) log.add(EventLog.Kind.GESTURE, saberState.active() ? "LIGHTSABER ON" : "LIGHTSABER OFF", t);
                     wasSaber = saberState.active();
+                    if (eyeDiag != null) {
+                        StringBuilder ev = new StringBuilder();
+                        for (FaceAnalyzer.Event e : faceEvents) ev.append(ev.length() == 0 ? "" : "+").append(e.type());
+                        eyeDiag.row(t, md == null ? "OFF" : md.name(), face, snap, hands,
+                            fx.particleCount() > 0 || fx.laserOn() || fx.saberOn(), fx.particleCount(),
+                            fx.laserOn(), fx.saberOn(), ev.length() == 0 ? "-" : ev.toString(), faceLuma);
+                    }
 
                     // 5. compose video layer; the HUD is drawn crisply by the panel
                     Graphics2D g2 = img.createGraphics();
@@ -442,6 +451,7 @@ public final class App {
         } finally {
             pool.shutdownNow();
             vcam.close();
+            if (eyeDiag != null) eyeDiag.close();
         }
     }
 
