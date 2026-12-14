@@ -39,9 +39,18 @@ public final class FaceTracker implements AutoCloseable {
     private static final double[][] STD = {
         {38.2946, 51.6963}, {73.5318, 51.5014}, {56.0252, 71.7366}, {41.5493, 92.3655}, {70.7299, 92.2041}};
 
+    /** Mesh tracking (MediaPipe style): follow faces with the mesh net alone, run YuNet only now and then. */
+    private static final boolean TRACK = !"false".equalsIgnoreCase(System.getProperty("gesturefx.faceTrack", "true"));
+    private static final int DETECT_EVERY = Math.max(1, Integer.getInteger("gesturefx.faceDetectEvery", 5));
+    /** Non-primary faces refresh their emotion about every EMO_OTHERS-th emotion pass (= every 2*EMO_OTHERS-th frame). */
+    private static final int EMO_OTHERS = Math.max(1, Integer.getInteger("gesturefx.faceEmotionOthers", 3));
+    private static final double TRACK_SCALE = Double.parseDouble(System.getProperty("gesturefx.trackScale", "1.5"));
+
     private final FaceDetectorYN yunet;
     private final Net meshNet;
     private final Net ferNet;
+    private static final boolean DBG = Boolean.getBoolean("gesturefx.faceTrackDebug");
+    private int sinceDetect, lastMax, emoTick;
     private List<Face> prev = List.of(); // last frame's faces: a face that skips the emotion net inherits its neighbour's result
 
     public FaceTracker(Path modelDir) {
@@ -63,19 +72,129 @@ public final class FaceTracker implements AutoCloseable {
      * @return faces, largest first; each with mesh and emotion
      */
     public List<Face> detectAll(Mat bgr, boolean withEmotion, int maxFaces) {
+        maxFaces = Math.max(1, maxFaces);
         try (PointerScope scope = new PointerScope()) {
-            List<Face> faces = detectBoxes(bgr, Math.max(1, maxFaces));
-            for (Face f : faces) {
-                java.util.Arrays.fill(f.emotion, 1f / 7);
-                Face near = nearest(f);
-                if (near != null) System.arraycopy(near.emotion, 0, f.emotion, 0, 7);
-                runMesh(bgr, f);
-                if (withEmotion) runEmotion(bgr, f);
+            if (withEmotion) emoTick++;
+            List<Face> faces = new ArrayList<>(); // tracked this frame (mesh from the previous mesh)
+            boolean detect = true;
+            if (TRACK && !prev.isEmpty() && maxFaces == lastMax) {
+                boolean lost = false;
+                for (Face p : prev) {
+                    Face f = p.hasMesh && p.trackOk ? track(bgr, p) : null;
+                    if (f == null) lost = true; else faces.add(f);
+                }
+                detect = lost || ++sinceDetect >= DETECT_EVERY;
+                if (DBG && lost) System.out.println("[track] lost; tracked=" + faces.size() + "/" + prev.size());
+            }
+            lastMax = maxFaces;
+            if (detect) {
+                sinceDetect = 0;
+                faces = mergeDetections(faces, detectBoxes(bgr, maxFaces), maxFaces);
+                for (Face f : faces) {
+                    if (f.hasMesh) continue; // tracked already
+                    Face near = nearest(f);
+                    if (near != null) System.arraycopy(near.emotion, 0, f.emotion, 0, 7);
+                    else { java.util.Arrays.fill(f.emotion, 1f / 7); f.needEmotion = true; }
+                    f.trackOk = runMesh(bgr, f) && plausible(f, bgr.cols(), bgr.rows());
+                }
+            }
+            for (int i = 0; i < faces.size(); i++) {
+                Face f = faces.get(i);
+                boolean due = i == 0 || (emoTick + i) % EMO_OTHERS == 0; // primary: every pass; others: staggered, rarely
+                if ((withEmotion && due) || f.needEmotion) { runEmotion(bgr, f); f.needEmotion = false; }
             }
             prev = faces;
             return faces;
         }
     }
+
+    /** Tracked faces + fresh detections: unmatched detections are new faces, tracked faces YuNet no longer sees get a strike. */
+    private List<Face> mergeDetections(List<Face> tracked, List<Face> dets, int maxFaces) {
+        List<Face> all = new ArrayList<>();
+        boolean[] used = new boolean[dets.size()];
+        for (Face t : tracked) {
+            int bi = -1;
+            double bd = Double.MAX_VALUE;
+            for (int i = 0; i < dets.size(); i++) {
+                Face d = dets.get(i);
+                double dist = Math.hypot(d.bx + d.bw / 2 - t.bx - t.bw / 2, d.by + d.bh / 2 - t.by - t.bh / 2);
+                if (!used[i] && dist < 0.5 * Math.max(t.bw, d.bw) && dist < bd) { bd = dist; bi = i; }
+            }
+            if (bi >= 0) { used[bi] = true; t.strikes = 0; } else t.strikes++;
+            if (t.strikes < 2) all.add(t);
+        }
+        for (int i = 0; i < dets.size(); i++) if (!used[i]) all.add(dets.get(i));
+        all.sort((a, b) -> Double.compare(b.bw * b.bh, a.bw * a.bh));
+        return all.size() > maxFaces ? new ArrayList<>(all.subList(0, maxFaces)) : all;
+    }
+
+    // ------------------------------------------------------------ mesh tracking
+
+    /** Runs the mesh net on a crop derived from last frame's mesh; null when the result is not a plausible face. */
+    private Face track(Mat bgr, Face p) {
+        double ux = p.x[263] - p.x[33], uy = p.y[263] - p.y[33];
+        double ul = Math.hypot(ux, uy);
+        if (ul < 4) return null;
+        ux /= ul; uy /= ul;
+        double vx = -uy, vy = ux;
+        double u0 = Double.MAX_VALUE, u1 = -Double.MAX_VALUE, v0 = Double.MAX_VALUE, v1 = -Double.MAX_VALUE;
+        for (int i = 0; i < 468; i++) {
+            double pu = p.x[i] * ux + p.y[i] * uy, pv = p.x[i] * vx + p.y[i] * vy;
+            u0 = Math.min(u0, pu); u1 = Math.max(u1, pu); v0 = Math.min(v0, pv); v1 = Math.max(v1, pv);
+        }
+        double cu = (u0 + u1) / 2, cv = (v0 + v1) / 2;
+        double size = Math.max(u1 - u0, v1 - v0) * TRACK_SCALE;
+        Face f = new Face();
+        System.arraycopy(p.emotion, 0, f.emotion, 0, 7);
+        f.detScore = p.detScore;
+        if (!meshRoi(bgr, cu * ux + cv * vx, cu * uy + cv * vy, size, ux, uy, f)) return null;
+        deriveBox(f);
+        if (!plausible(f, bgr.cols(), bgr.rows())) return null;
+        double ratio = Math.max(f.bw, f.bh) / Math.max(p.bw, p.bh);
+        if (ratio < 0.5 || ratio > 2.0) return null; // runaway growth / collapse
+        f.trackOk = true;
+        return f;
+    }
+
+    /** Box and the 5 YuNet-style keypoints (R eye, L eye, nose, mouth R, mouth L) from the mesh. */
+    private static void deriveBox(Face f) {
+        double x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+        for (int i = 0; i < 468; i++) {
+            x0 = Math.min(x0, f.x[i]); x1 = Math.max(x1, f.x[i]);
+            y0 = Math.min(y0, f.y[i]); y1 = Math.max(y1, f.y[i]);
+        }
+        f.bx = x0; f.by = y0; f.bw = x1 - x0; f.bh = y1 - y0;
+        int[][] k = {{33, 133}, {362, 263}, {1, 1}, {61, 61}, {291, 291}};
+        for (int i = 0; i < 5; i++) {
+            f.kx[i] = (f.x[k[i][0]] + f.x[k[i][1]]) / 2;
+            f.ky[i] = (f.y[k[i][0]] + f.y[k[i][1]]) / 2;
+        }
+    }
+
+    /** Cheap geometry check (the mesh net's presence output is useless): upright-ish face layout, sane proportions, mostly in frame. */
+    private static boolean plausible(Face f, int w, int h) {
+        int inside = 0;
+        for (int i = 0; i < 478; i++) {
+            if (!Double.isFinite(f.x[i]) || !Double.isFinite(f.y[i])) return false;
+            if (f.x[i] >= 0 && f.x[i] < w && f.y[i] >= 0 && f.y[i] < h) inside++;
+        }
+        if (inside < 0.6 * 478) return fail("inside");
+        double ex = f.x[263] - f.x[33], ey = f.y[263] - f.y[33];
+        double ed = Math.hypot(ex, ey);
+        if (ed < 4) return fail("ed");
+        double ux = ex / ed, uy = ey / ed, vx = -uy, vy = ux;
+        double mx = (f.x[33] + f.x[263]) / 2, my = (f.y[33] + f.y[263]) / 2;
+        double nose = (f.x[1] - mx) * vx + (f.y[1] - my) * vy;
+        double mouth = (f.x[13] - mx) * vx + (f.y[13] - my) * vy;
+        double chin = (f.x[152] - mx) * vx + (f.y[152] - my) * vy;
+        double brow = (f.x[10] - mx) * vx + (f.y[10] - my) * vy;
+        double noseU = (f.x[1] - f.x[33]) * ux + (f.y[1] - f.y[33]) * uy;
+        if (!(brow < 0 && 0 < nose && nose < mouth && mouth < chin)) return fail("order b" + (int) brow + " n" + (int) nose + " m" + (int) mouth + " c" + (int) chin);
+        if (noseU < -0.1 * ed || noseU > 1.1 * ed) return fail("noseU");
+        double ratio = ed / Math.max(1e-6, chin - brow); // eye distance vs face height
+        return ratio > 0.3 && ratio < 1.2 || fail("ratio " + ratio);
+    }
+    private static boolean fail(String r) { if (DBG) System.out.println("[plausible] " + r); return false; }
 
     private Face nearest(Face f) {
         Face best = null;
@@ -119,15 +238,20 @@ public final class FaceTracker implements AutoCloseable {
 
     // ------------------------------------------------------------ face mesh
 
-    private void runMesh(Mat bgr, Face f) {
+    private boolean runMesh(Mat bgr, Face f) {
         double roll = Math.atan2(f.ky[1] - f.ky[0], f.kx[1] - f.kx[0]);
         double rx = Math.cos(roll), ry = Math.sin(roll);   // crop "right" in frame coords
         double dx = -ry, dy = rx;                           // crop "down"
         double size = Math.max(f.bw, f.bh) * ROI_SCALE;
         double cx = f.bx + f.bw / 2 - dx * ROI_SHIFT * size;
         double cy = f.by + f.bh / 2 - dy * ROI_SHIFT * size;
-        double k = size / MESH;
+        return meshRoi(bgr, cx, cy, size, rx, ry, f);
+    }
 
+    /** Mesh net on a size x size square centred at (cx,cy) whose "right" axis is (rx,ry); fills f's landmarks. */
+    private boolean meshRoi(Mat bgr, double cx, double cy, double size, double rx, double ry, Face f) {
+        double dx = -ry, dy = rx;
+        double k = size / MESH;
         double a = rx * k, b = dx * k, c = cx - size / 2 * (rx + dx);
         double d = ry * k, e = dy * k, g = cy - size / 2 * (ry + dy);
 
@@ -145,7 +269,7 @@ public final class FaceTracker implements AutoCloseable {
             if (v.length >= 1434) lm = v;
             else if (v.length == 1) presence = (float) (1 / (1 + Math.exp(-v[0])));
         }
-        if (lm == null) return; // the exported presence output is not a usable gate; YuNet already vetted the face
+        if (lm == null) return false; // the exported presence output is not a usable gate; see plausible()
         f.meshScore = presence;
         for (int i = 0; i < 478; i++) {
             double px = lm[3 * i], py = lm[3 * i + 1];
@@ -154,6 +278,7 @@ public final class FaceTracker implements AutoCloseable {
             f.z[i] = lm[3 * i + 2] * k;
         }
         f.hasMesh = true;
+        return true;
     }
 
     // ------------------------------------------------------------ emotion

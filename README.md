@@ -77,7 +77,16 @@ person), which keeps stray detections out and saves time. Each person has their 
 events and their effects; log entries are prefixed `P1`, `P2`, `P3`); the dashboard shows the largest face. Every hand gestures
 independently, and in HERO each finger gun fires the laser eyes of the nearest person. The `PEOPLE seen/set` chip turns amber
 while fewer people are found than set. Limits: one lightsaber at a time; clearing the ink needs any two open palms.
-Cost: roughly +25 ms of face processing per extra person (`MultiTest` tiles a camera frame to measure it).
+Cost: roughly +13-15 ms of face processing per extra person (`MultiTest` tiles a frame to measure it).
+
+**Face mesh tracking.** Like MediaPipe, a face that had a good mesh last frame is followed with the mesh net alone (ROI from the
+previous mesh); YuNet only runs every 5th frame, or at once when a face is lost, fails a geometry check (eye/nose/mouth layout,
+proportions, ROI inside the image) or the people count changes. A tracked face YuNet misses twice in a row is dropped.
+`-Dgesturefx.faceTrack=false` = old detect-every-frame path, `-Dgesturefx.faceDetectEvery=5`, `-Dgesturefx.trackScale=1.5`.
+The emotion net runs for the largest face every 2nd frame, for the others about every 6th (`-Dgesturefx.faceEmotionOthers=3`
+passes); they keep their last result in between. Measured with `MultiTest` (one face tiled 1/2/3 times, 1280x720): mean face
+stage 38/53/69 ms before, 23/36/51 ms now (steady frames about 14/27/39 ms without emotion, +20 ms on detection frames).
+`MultiTest [modelDir] [camera|image]` also takes an image path.
 
 ## Face events
 Wink, big smile, mouth open (rainbow breath), eyebrows up, surprise, mood changes, looking away.

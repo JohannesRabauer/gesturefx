@@ -8,6 +8,10 @@ public final class Face {
     public final double[] kx = new double[5], ky = new double[5]; // right eye, left eye, nose, mouth R, mouth L
     public float detScore;
 
+    // tracker bookkeeping
+    boolean trackOk, needEmotion;
+    int strikes;
+
     public boolean hasMesh;
     public float meshScore;
     public final double[] x = new double[478], y = new double[478], z = new double[478]; // frame pixels
