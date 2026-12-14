@@ -37,7 +37,18 @@ Press a group's key again to switch hand tracking off. Both hands gesture indepe
 | `6` / OVERLAY | hand skeleton, face outlines, brackets, object boxes drawn on the video |
 | `7` or `G` / GUIDE | the gesture guide (what every gesture does) |
 | `P` | how many people are in front of the camera (1-3, default 1) |
-| `D` | dense mesh dots | `H` hide HUD | `C` calibrate gaze (look at screen centre) | `M` calm mode | `Esc` quit |
+| `D` | dense mesh dots + timing line | `H` hide HUD | `C` calibrate gaze (look at screen centre) | `M` calm mode | `Esc` quit |
+
+## Performance and the timing readout
+Hand tracking follows MediaPipe's scheme: once a hand is found, the next frame's landmark ROI is derived from its previous
+landmarks and only the landmark net runs. The palm detector runs only when a hand is lost, every 5th frame while fewer than
+the maximum number of hands are tracked (every 2nd frame when none is), and a tracked hand is kept while its confidence
+stays above 0.5 (new hands need 0.7). Options: `-Dgesturefx.handTrack=false` (palm detector on every frame, the old path),
+`-Dgesturefx.handKeep=0.5`, `-Dgesturefx.palmInterval=5`, `-Dgesturefx.handScore=0.7`.
+Press `D` to show a smoothed per-stage line under the HUD chips: camera read, hands, face, effects+render (ms) and the share
+of frames in which the palm detector ran (`PALM`). Hands and face run in parallel, so the frame time is roughly
+CAM + max(HAND, FACE) + FX. `TrackBench` (`mvn exec:java -Dexec.mainClass=dev.gesturefx.TrackBench -Dexec.args="models image|cam:0 30"`)
+compares both hand paths on a still image or camera frame.
 
 ## Virtual camera (Teams / Zoom / Meet / OBS)
 Press `V` to publish the video **with effects but without the tracking overlay** as a virtual webcam. Java cannot create

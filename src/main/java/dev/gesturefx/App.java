@@ -60,7 +60,7 @@ import org.bytedeco.opencv.opencv_videoio.VideoCapture;
 /**
  * GestureFX: live webcam, local hand + face tracking, deterministic gesture / face rules,
  * particle effects and a real-time analytics HUD.
- * Usage: App [cameraIndex] [modelDir]   Keys: D mesh, H hud, C calibrate gaze, M calm mode, Esc quit
+ * Usage: App [cameraIndex] [modelDir]   Keys: D mesh + timing, H hud, C calibrate gaze, M calm mode, Esc quit
  */
 public final class App {
     /** Everything the UI thread needs to paint one frame. */
@@ -227,6 +227,8 @@ public final class App {
         }
     }
 
+    private static double smooth(double avg, double v) { return avg == 0 ? v : avg * 0.9 + v * 0.1; }
+
     private void loop(int camera, Path modelDir, JPanel panel) {
         HandSlots handSlots = new HandSlots();
         ClapDetector clap = new ClapDetector();
@@ -260,10 +262,14 @@ public final class App {
             double[] penGrace = new double[HandSlots.N];
             GestureMode lastMode = GestureMode.CHEER;
             List<ObjectDetector.Det> dets = List.of();
+            double msCam = 0, msHand = 0, msFace = 0, msFx = 0; // smoothed per-stage timings, shown in debug (D)
+            final long[] stageNs = new long[2]; // [0] hand, [1] face: written by the pool threads, read after get()
             while (running) {
                 try (PointerScope scope = new PointerScope()) {
                     Mat bgr = new Mat();
+                    long tCam = System.nanoTime();
                     if (!cap.read(bgr) || bgr.empty()) continue;
+                    msCam = smooth(msCam, (System.nanoTime() - tCam) / 1e6);
                     flip(bgr, bgr, 1); // selfie view
 
                     long now = System.nanoTime();
@@ -290,8 +296,19 @@ public final class App {
                         log.add(EventLog.Kind.GESTURE, md == null ? "HANDS OFF" : "GROUP: " + md.label, t);
                         lastMode = md;
                     }
-                    Future<List<Hand>> fh = hands_on ? pool.submit(() -> handTracker.detect(bgr)) : null;
-                    Future<List<Face>> ff = pool.submit(() -> faceTracker.detectAll(bgr, withEmotion, ppl));
+                    Future<List<Hand>> fh = hands_on ? pool.submit(() -> {
+                        long a = System.nanoTime();
+                        List<Hand> r = handTracker.detect(bgr);
+                        stageNs[0] = System.nanoTime() - a;
+                        return r;
+                    }) : null;
+                    stageNs[0] = 0;
+                    Future<List<Face>> ff = pool.submit(() -> {
+                        long a = System.nanoTime();
+                        List<Face> r = faceTracker.detectAll(bgr, withEmotion, ppl);
+                        stageNs[1] = System.nanoTime() - a;
+                        return r;
+                    });
                     List<Hand> hands;
                     List<Face> faces;
                     try {
@@ -303,6 +320,9 @@ public final class App {
                         Thread.currentThread().interrupt();
                         return;
                     }
+                    msHand = smooth(msHand, stageNs[0] / 1e6);
+                    msFace = smooth(msFace, stageNs[1] / 1e6);
+                    long tFx = System.nanoTime();
                     latency = latency == 0 ? (System.nanoTime() - now) / 1e6 : latency * 0.9 + (System.nanoTime() - now) / 1e5 * 0.1;
 
                     // 2. hand gestures: each hand has its own slot, so both hands can gesture at once
@@ -491,7 +511,10 @@ public final class App {
                         vcam.send(clean);
                     }
 
-                    Hud.Info info = new Hud.Info(fps, latency, hands.size(), gestureLabel(handSlots), t, calm, md == null ? -1 : md.ordinal(), face_on, overlay_on, guideOn, saberTracker.status(), saberState.active(), md == null ? "HANDS OFF  /  PICK A GROUP: KEYS 1-4" : md.hint, vcam.status(), ppl, crowd.visible());
+                    msFx = smooth(msFx, (System.nanoTime() - tFx) / 1e6);
+                    String timing = !debug ? null : String.format("CAM %.0f  HAND %.0f  FACE %.0f  FX %.0f MS  PALM %.0f%%",
+                        msCam, msHand, msFace, msFx, handTracker.palmRunRatio() * 100);
+                    Hud.Info info = new Hud.Info(fps, latency, hands.size(), gestureLabel(handSlots), t, calm, md == null ? -1 : md.ordinal(), face_on, overlay_on, guideOn, saberTracker.status(), saberState.active(), md == null ? "HANDS OFF  /  PICK A GROUP: KEYS 1-4" : md.hint, vcam.status(), ppl, crowd.visible(), timing);
                     shown = new Frame(img, snap, log.snapshot(), info, calm ? 0 : fx.shake());
                     SwingUtilities.invokeLater(panel::repaint);
                 }

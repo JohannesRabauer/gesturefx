@@ -38,12 +38,33 @@ public final class HandTracker implements AutoCloseable {
     private static final float HAND_SCORE_THRESHOLD = Float.parseFloat(System.getProperty("gesturefx.handScore", "0.7"));
     private static final double ROI_SCALE = 2.6; // hand ROI size relative to palm box
     private static final double ROI_SHIFT = 0.5; // move ROI from palm towards the fingers
+    /** A tracked hand survives while its landmark confidence stays above this (hysteresis: new hands need handScore). */
+    private static final float HAND_KEEP_THRESHOLD = Float.parseFloat(System.getProperty("gesturefx.handKeep", "0.5"));
+    /** Palm detector cadence while at least one hand is tracked but fewer than maxHands (frames). */
+    private static final int PALM_INTERVAL = Integer.getInteger("gesturefx.palmInterval", 5);
+    private static final double TRACK_ROI_SCALE = 2.0; // landmark-extent -> ROI size (MediaPipe uses 2.0)
+    private static final double TRACK_ROI_SHIFT = 0.1; // towards the fingers, in ROI sizes
+    private static final long STALE_NANOS = 500_000_000L; // drop tracks if detect() was not called for this long
 
     private final Net palmNet;
     private final Net handNet;
     private final float[] anchorX = new float[NUM_ANCHORS];
     private final float[] anchorY = new float[NUM_ANCHORS];
     private volatile int maxHands;
+    private volatile boolean tracking = !"false".equalsIgnoreCase(System.getProperty("gesturefx.handTrack", "true"));
+    private List<Hand> tracked = new ArrayList<>(); // hands of the previous frame (detect() is single-threaded)
+    private int framesSincePalm = Integer.MAX_VALUE / 2;
+    private long lastDetectNanos;
+    private volatile long palmRuns, frames;
+
+    /** Tracking mode on (default): palm detector only when needed. Off: palm detector on every frame (old behaviour). */
+    public void setTracking(boolean on) { tracking = on; reset(); }
+
+    /** Forget tracked hands; the next frame runs the palm detector. */
+    public synchronized void reset() { tracked = new ArrayList<>(); framesSincePalm = Integer.MAX_VALUE / 2; }
+
+    /** Fraction of frames so far in which the palm detector ran (diagnostics). */
+    public double palmRunRatio() { return frames == 0 ? 0 : (double) palmRuns / frames; }
 
     /** How many hands to track (2 per person). */
     public void setMaxHands(int n) { maxHands = Math.max(1, n); }
@@ -76,17 +97,76 @@ public final class HandTracker implements AutoCloseable {
     private record Palm(double x1, double y1, double x2, double y2, double[] kx, double[] ky, float score) {}
 
     /** @param bgr 8-bit 3-channel frame (already mirrored if you want a selfie view) */
-    public List<Hand> detect(Mat bgr) {
+    public synchronized List<Hand> detect(Mat bgr) {
         try (PointerScope scope = new PointerScope()) {
-            List<Palm> palms = detectPalms(bgr);
+            int max = maxHands;
+            long now = System.nanoTime();
+            frames++;
+            if (!tracking || now - lastDetectNanos > STALE_NANOS) tracked = new ArrayList<>();
+            lastDetectNanos = now;
+
+            // 1. follow last frame's hands: landmark net only, on an ROI derived from their previous landmarks
             List<Hand> hands = new ArrayList<>();
-            for (Palm p : palms) {
-                if (hands.size() >= maxHands) break;
-                Hand h = landmarks(bgr, p);
-                if (h != null) hands.add(h);
+            boolean lost = false;
+            for (Hand prev : tracked) {
+                Hand h = hands.size() >= max ? null : trackHand(bgr, prev);
+                if (h == null) { lost = true; continue; }
+                boolean dup = false; // two tracks that converged on the same hand
+                for (Hand o : hands) {
+                    if (Math.hypot(o.centerX() - h.centerX(), o.centerY() - h.centerY()) < 0.5 * Math.max(o.size(), h.size())) { dup = true; break; }
+                }
+                if (dup) { lost = true; continue; }
+                hands.add(h);
             }
-            return hands;
+
+            // 2. look for new hands: when tracking is off, a hand was lost, or every few frames while a slot is free
+            framesSincePalm++;
+            int every = hands.isEmpty() ? Math.min(2, PALM_INTERVAL) : PALM_INTERVAL;
+            if (hands.size() < max && (!tracking || lost || framesSincePalm >= every)) {
+                framesSincePalm = 0;
+                palmRuns++;
+                for (Palm p : detectPalms(bgr)) {
+                    if (hands.size() >= max) break;
+                    if (coversTracked(p, hands)) continue;
+                    Hand h = landmarks(bgr, p);
+                    if (h != null) hands.add(h);
+                }
+            }
+            tracked = hands;
+            return new ArrayList<>(hands);
         }
+    }
+
+    /** Is this palm the same hand as one we already follow? (palm-box centre near the hand's palm centre) */
+    private static boolean coversTracked(Palm p, List<Hand> hands) {
+        double pcx = (p.x1() + p.x2()) / 2, pcy = (p.y1() + p.y2()) / 2;
+        double box = Math.max(p.x2() - p.x1(), p.y2() - p.y1());
+        for (Hand h : hands) {
+            if (Math.hypot(pcx - h.centerX(), pcy - h.centerY()) < 0.7 * Math.max(box, h.size())) return true;
+        }
+        return false;
+    }
+
+    /** Re-run the landmark net on an ROI built from the hand's previous landmarks; null when it is lost. */
+    private Hand trackHand(Mat bgr, Hand prev) {
+        double ux = prev.x[Hand.MIDDLE_MCP] - prev.x[Hand.WRIST], uy = prev.y[Hand.MIDDLE_MCP] - prev.y[Hand.WRIST];
+        double len = Math.hypot(ux, uy);
+        if (len < 4) return null;
+        ux /= len;
+        uy /= len;
+        double rx = -uy, ry = ux;
+        // extent of all landmarks in the hand's own (right, up) frame
+        double minR = 1e18, maxR = -1e18, minU = 1e18, maxU = -1e18;
+        for (int i = 0; i < 21; i++) {
+            double r = prev.x[i] * rx + prev.y[i] * ry, u = prev.x[i] * ux + prev.y[i] * uy;
+            minR = Math.min(minR, r); maxR = Math.max(maxR, r);
+            minU = Math.min(minU, u); maxU = Math.max(maxU, u);
+        }
+        double size = Math.max(maxR - minR, maxU - minU) * TRACK_ROI_SCALE;
+        double mr = (minR + maxR) / 2, mu = (minU + maxU) / 2 + TRACK_ROI_SHIFT * size;
+        double cx = rx * mr + ux * mu, cy = ry * mr + uy * mu;
+        if (size < 24 || size > 4.0 * Math.max(bgr.cols(), bgr.rows())) return null;
+        return runLandmarks(bgr, cx, cy, size, ux, uy, HAND_KEEP_THRESHOLD, null);
     }
 
     // ---------------------------------------------------------------- stage 1
@@ -167,12 +247,15 @@ public final class HandTracker implements AutoCloseable {
         if (len < 1e-6) return null;
         ux /= len;
         uy /= len;
-        double rx = -uy, ry = ux; // hand "right" in the image
-
         double boxSize = Math.max(palm.x2() - palm.x1(), palm.y2() - palm.y1());
         double cx = (palm.x1() + palm.x2()) / 2 + ux * ROI_SHIFT * boxSize;
         double cy = (palm.y1() + palm.y2()) / 2 + uy * ROI_SHIFT * boxSize;
-        double size = boxSize * ROI_SCALE;
+        return runLandmarks(bgr, cx, cy, boxSize * ROI_SCALE, ux, uy, HAND_SCORE_THRESHOLD, palm);
+    }
+
+    /** Landmark net on a rotated square ROI (centre, side, "up" unit vector); null if confidence < threshold. */
+    private Hand runLandmarks(Mat bgr, double cx, double cy, double size, double ux, double uy, float threshold, Palm palm) {
+        double rx = -uy, ry = ux; // hand "right" in the image
         double k = size / HAND_SIZE;
 
         // crop pixel (x, y) -> frame pixel: P = c + right*(k*x - size/2) - up*(k*y - size/2)
@@ -193,9 +276,10 @@ public final class HandTracker implements AutoCloseable {
             StringBuilder sb = new StringBuilder();
             for (int i = 0; i < outs.size(); i++) sb.append(' ').append(floats(outs.get(i)).length);
             System.out.printf("hand outputs:%s conf=%.3f palmScore=%.2f box=(%.0f,%.0f,%.0f,%.0f) roi c=(%.0f,%.0f) size=%.0f up=(%.2f,%.2f)%n",
-                sb, conf, palm.score(), palm.x1(), palm.y1(), palm.x2(), palm.y2(), cx, cy, size, ux, uy);
+                sb, conf, palm == null ? -1f : palm.score(), palm == null ? 0 : palm.x1(), palm == null ? 0 : palm.y1(),
+                palm == null ? 0 : palm.x2(), palm == null ? 0 : palm.y2(), cx, cy, size, ux, uy);
         }
-        if (conf < HAND_SCORE_THRESHOLD || lm.length < 63) return null;
+        if (conf < threshold || lm.length < 63) return null;
 
         Hand hand = new Hand(conf);
         for (int i = 0; i < 21; i++) {

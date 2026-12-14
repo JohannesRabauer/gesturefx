@@ -19,13 +19,22 @@ public final class Hud {
     public record Info(double fps, double latencyMs, int hands, String gesture, double time, boolean calm,
                        int mode, boolean faceOn, boolean overlayOn, boolean guideOn,
                        String saberStatus, boolean saberActive, String modeHint, String vcamStatus,
-                       int people, int peopleSeen) {
+                       int people, int peopleSeen, String timing) {
+        /** Without the debug timing line. */
+        public Info(double fps, double latencyMs, int hands, String gesture, double time, boolean calm,
+                    int mode, boolean faceOn, boolean overlayOn, boolean guideOn,
+                    String saberStatus, boolean saberActive, String modeHint, String vcamStatus,
+                    int people, int peopleSeen) {
+            this(fps, latencyMs, hands, gesture, time, calm, mode, faceOn, overlayOn, guideOn, saberStatus, saberActive,
+                modeHint, vcamStatus, people, peopleSeen, null);
+        }
+
         /** Single-person form (previews). */
         public Info(double fps, double latencyMs, int hands, String gesture, double time, boolean calm,
                     int mode, boolean faceOn, boolean overlayOn, boolean guideOn,
                     String saberStatus, boolean saberActive, String modeHint, String vcamStatus) {
             this(fps, latencyMs, hands, gesture, time, calm, mode, faceOn, overlayOn, guideOn, saberStatus, saberActive,
-                modeHint, vcamStatus, 1, 1);
+                modeHint, vcamStatus, 1, 1, null);
         }
 
         /** Hand tracking is on whenever a gesture group is selected. */
@@ -174,6 +183,11 @@ public final class Hud {
             g.setColor(tint[i]);
             g.drawString(chips[i], (float) (cx + 10 * s), (float) (18 * s + h / 2 + 4.5 * s));
             right = cx - 8 * s;
+        }
+        if (info.timing() != null) { // debug (D): per-stage milliseconds, right-aligned under the chips
+            g.setFont(Theme.label(11 * s));
+            g.setColor(Theme.MUTED);
+            g.drawString(info.timing(), (float) (W - m - g.getFontMetrics().stringWidth(info.timing())), (float) (62 * s));
         }
     }
 
