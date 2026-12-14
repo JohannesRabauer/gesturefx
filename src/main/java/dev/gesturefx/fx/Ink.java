@@ -27,6 +27,7 @@ public final class Ink {
         final Color color;
         boolean done;              // finished: lives in the cached layer instead of being drawn live
         boolean taperStart = true, taperEnd = true;
+        double scale = 1;          // pen width factor (grows as the hand comes closer to the camera)
         Stroke(Color c) { color = c; }
     }
 
@@ -35,6 +36,7 @@ public final class Ink {
 
     private List<Stroke> strokes = new ArrayList<>();
     private final Stroke[] current = new Stroke[dev.gesturefx.gesture.HandSlots.N];
+    private final double[] penScale = new double[dev.gesturefx.gesture.HandSlots.N]; // smoothed width factor per hand
     private int colorIdx;
     private BufferedImage layer;
     private boolean dirty;
@@ -63,12 +65,27 @@ public final class Ink {
         }
     }
 
-    public void add(int slot, double x, double y) {
+    public void add(int slot, double x, double y, double widthScale) {
         Stroke c = current[slot];
         if (c == null) {
+            penScale[slot] = widthScale; // a fresh stroke starts at the current size
             c = new Stroke(color());
+            c.scale = widthScale;
             strokes.add(c);
             current[slot] = c;
+        } else {
+            penScale[slot] += (widthScale - penScale[slot]) * 0.25;
+            if (Math.abs(penScale[slot] / c.scale - 1) > 0.12 && c.pts.size() > 1) { // width changed: continue in a new segment
+                Stroke next = new Stroke(c.color);
+                next.taperStart = false;
+                next.scale = penScale[slot];
+                next.pts.add(c.pts.get(c.pts.size() - 1));
+                c.taperEnd = false;
+                commit(c);
+                strokes.add(next);
+                current[slot] = next;
+                c = next;
+            }
         }
         curX = x;
         curY = y;
@@ -244,11 +261,12 @@ public final class Ink {
         int n = s.pts.size();
         if (n == 0) return;
         Color c = s.color;
+        double sc = s.scale;
         if (n == 1) {
             double[] p = s.pts.get(0);
             for (int k = 0; k < W.length; k++) {
                 g.setColor(pass(c, k));
-                double r = W[k] * 0.5;
+                double r = W[k] * sc * 0.5;
                 g.fill(new Ellipse2D.Double(p[0] - r, p[1] - r, 2 * r, 2 * r));
             }
             return;
@@ -275,13 +293,13 @@ public final class Ink {
         for (int k = 0; k < W.length; k++) {
             g.setColor(pass(c, k));
             if (!ramps) { // short stroke: round ends, unless it continues a baked chunk (butt ends meet without a doubled-alpha dot)
-                g.setStroke(new BasicStroke(W[k], s.taperStart && s.taperEnd ? BasicStroke.CAP_ROUND : BasicStroke.CAP_BUTT, BasicStroke.JOIN_BEVEL));
+                g.setStroke(new BasicStroke((float) (W[k] * sc), s.taperStart && s.taperEnd ? BasicStroke.CAP_ROUND : BasicStroke.CAP_BUTT, BasicStroke.JOIN_BEVEL));
                 g.draw(path(0, fn - 1, 0, total));
                 continue;
             }
             // body at full width, ends as short pieces with growing/shrinking width
             double bs = r0, be = total - r1;
-            g.setStroke(new BasicStroke(W[k], BasicStroke.CAP_BUTT, BasicStroke.JOIN_BEVEL)); // vertices are ~8 px apart: bevel joins are invisible and far cheaper than round
+            g.setStroke(new BasicStroke((float) (W[k] * sc), BasicStroke.CAP_BUTT, BasicStroke.JOIN_BEVEL)); // vertices are ~8 px apart: bevel joins are invisible and far cheaper than round
             g.draw(path(0, fn - 1, bs, be));
             for (int e = 0; e < 2; e++) {
                 double len = e == 0 ? r0 : r1;
@@ -292,7 +310,7 @@ public final class Ink {
                     double a0 = e == 0 ? u0 * len : total - len + (1 - u1) * len;
                     double a1 = e == 0 ? u1 * len + 0.5 : total - len + (1 - u0) * len + 0.5;
                     double u = (q + 0.5) / pieces; // 0 at the very tip, 1 at the body (q counts from the tip)
-                    float wd = (float) Math.max(1.2, W[k] * (0.28 + 0.72 * u));
+                    float wd = (float) Math.max(1.2, W[k] * sc * (0.28 + 0.72 * u));
                     g.setStroke(new BasicStroke(wd, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
                     g.draw(path(0, fn - 1, a0, Math.min(total, a1)));
                 }

@@ -20,9 +20,7 @@ import dev.gesturefx.gesture.GestureRecognizer;
 import dev.gesturefx.gesture.GestureMode;
 import dev.gesturefx.output.VirtualCamera;
 import dev.gesturefx.gesture.HandSlots;
-import dev.gesturefx.gesture.SaberTracker;
-import dev.gesturefx.tracking.ObjectDetector;
-import dev.gesturefx.tracking.ObjectWatcher;
+import dev.gesturefx.gesture.HeadTouch;
 import dev.gesturefx.hud.Hud;
 import dev.gesturefx.hud.Theme;
 import dev.gesturefx.tracking.Face;
@@ -74,8 +72,8 @@ public final class App {
     private volatile Frame shown;
     private volatile boolean running = true;
     private volatile boolean debug = false;
-    private volatile GestureMode mode = GestureMode.CHEER; // selected hand-gesture group; null = hands off
-    private volatile int people = 1;           // key P: how many people are in front of the camera (1-3)
+    private volatile GestureMode mode = GestureMode.HAPPY; // selected hand-gesture group; null = hands off
+    private volatile int people = People.MAX;  // key P: at most how many people are tracked (1-3). Default: up to 3, only the ones present cost time
     private volatile boolean faceOn = true;    // face effects and face events (the dashboard always analyses the face)
     // ---- laser aim: the finger gun points where the beams go. Heavily smoothed; never uses the (noisy) gaze.
     private final double[] aimXs = {Double.NaN, Double.NaN, Double.NaN}, aimYs = new double[3];
@@ -100,7 +98,6 @@ public final class App {
         return sb.length() == 0 ? "None" : sb.toString();
     }
 
-    private String lastSaberLog = "", lastSaberLogKey = "";
     private final VirtualCamera vcam = new VirtualCamera();
     private volatile boolean vcamWanted;   // key V: publish the video (effects, no overlay) as a virtual webcam
     private volatile boolean guideOn = true;   // gesture guide; auto-hides once after a while
@@ -186,8 +183,7 @@ public final class App {
                     case KeyEvent.VK_3 -> toggle(2);
                     case KeyEvent.VK_4 -> toggle(3);
                     case KeyEvent.VK_5 -> toggle(4);
-                    case KeyEvent.VK_6 -> toggle(5);
-                    case KeyEvent.VK_7, KeyEvent.VK_G -> toggle(6);
+                    case KeyEvent.VK_6, KeyEvent.VK_7, KeyEvent.VK_G -> toggle(5);
                     default -> { }
                 }
             }
@@ -207,10 +203,10 @@ public final class App {
 
     private void toggle(int button) {
         switch (button) {
-            case 0, 1, 2, 3 -> mode = mode == GestureMode.values()[button] ? null : GestureMode.values()[button];
-            case 4 -> faceOn = !faceOn;
-            case 5 -> overlayOn = !overlayOn;
-            case 6 -> { guideOn = !guideOn; guideTouched = true; }
+            case 0, 1, 2 -> mode = mode == GestureMode.values()[button] ? null : GestureMode.values()[button];
+            case 3 -> faceOn = !faceOn;
+            case 4 -> overlayOn = !overlayOn;
+            case 5 -> { guideOn = !guideOn; guideTouched = true; }
             default -> { }
         }
     }
@@ -284,7 +280,7 @@ public final class App {
         }
     }
 
-    private void trackLoop(HandTracker handTracker, FaceTracker faceTracker, ObjectWatcher watcher) {
+    private void trackLoop(HandTracker handTracker, FaceTracker faceTracker) {
         ExecutorService pool = Executors.newSingleThreadExecutor(r -> { Thread th = new Thread(r, "gesturefx-hands"); th.setDaemon(true); return th; });
         long lastSeq = 0, n = 0;
         int lastMax = 0;
@@ -315,7 +311,6 @@ public final class App {
                     List<Face> faces = faceTracker.detectAll(bgr, withEmotion, ppl);
                     ns[1] = System.nanoTime() - a;
                     List<Hand> hands = fh == null ? List.of() : fh.get();
-                    if (md == GestureMode.HERO && watcher != null && !hands.isEmpty()) watcher.offer(bgr, hands);
                     if (TRACK_DELAY_MS > 0) Thread.sleep(TRACK_DELAY_MS);
                     trackLatest = new TrackResult(cf.seq(), cf.nanos(), System.nanoTime(), hands, faces, handsOn, ns[0] / 1e6, ns[1] / 1e6);
                     trkCount.incrementAndGet();
@@ -338,13 +333,11 @@ public final class App {
         final EyeDiag eyeDiag = EyeDiag.openIfEnabled(); // null unless -Dgesturefx.eyeLog=true
         EventLog log = new EventLog(12);
         EffectManager fx = new EffectManager();
-        SaberTracker saberTracker = new SaberTracker();
         Thread capThread, trkThread;
         String source = System.getProperty("gesturefx.source"); // image or video file instead of the camera (testing)
 
         try (HandTracker handTracker = new HandTracker(modelDir, 2);
              FaceTracker faceTracker = new FaceTracker(modelDir);
-             ObjectWatcher watcher = ObjectWatcher.create(modelDir); // null if the model file is absent
              VideoCapture cap = source != null && !isImage(source) ? new VideoCapture(source) : source != null ? null : new VideoCapture(camera, CAP_DSHOW)) {
             Mat still = null;
             double srcFps = 0;
@@ -369,7 +362,7 @@ public final class App {
             final Mat stillF = still;
             final double srcFpsF = srcFps;
             capThread = new Thread(() -> captureLoop(cap, stillF, srcFpsF), "gesturefx-capture");
-            trkThread = new Thread(() -> trackLoop(handTracker, faceTracker, watcher), "gesturefx-track");
+            trkThread = new Thread(() -> trackLoop(handTracker, faceTracker), "gesturefx-track");
             capThread.start();
             trkThread.start();
             try { // the worker threads must be stopped before the resources above are closed
@@ -381,16 +374,19 @@ public final class App {
             Gesture[] lastLogged = new Gesture[HandSlots.N];
             java.util.Arrays.fill(lastLogged, Gesture.NONE);
             int lastPeople = 1;
-            boolean wasSaber = false, wasLaser = false, clearLatched = false, vcamActive = false;
+            boolean wasLaser = false, clearLatched = false, vcamActive = false;
             double clearHold = 0;
             double[] penGrace = new double[HandSlots.N];
-            GestureMode lastMode = GestureMode.CHEER;
-            List<ObjectDetector.Det> dets = List.of();
+            GestureMode lastMode = GestureMode.HAPPY;
             List<Hand> hands = List.of();
             @SuppressWarnings("unchecked")
             List<FaceAnalyzer.Event>[] eventsOf = new List[People.MAX];
             java.util.Arrays.fill(eventsOf, List.of());
-            SaberTracker.State saberState = SaberTracker.State.OFF;
+            double[] gunGrace = new double[HandSlots.N];
+            boolean[] gunWas = new boolean[HandSlots.N];
+            Face[] cachedFace = new Face[People.MAX];      // last good face per person: a hand on the face hides it from the tracker for a moment
+            double[] cachedAt = new double[People.MAX], headHold = new double[People.MAX];
+            boolean[] eyesOn = new boolean[People.MAX];
             long lastResultNs = 0;
             while (running) {
                 CamFrame cf = camLatest.get();
@@ -416,8 +412,9 @@ public final class App {
                         lastPeople = ppl;
                     }
                     if (md != lastMode) { // switching groups: start clean and say so
-                        saberTracker.reset();
-                        saberState = SaberTracker.State.OFF;
+                        java.util.Arrays.fill(gunGrace, 0);
+                        java.util.Arrays.fill(headHold, 0);
+                        java.util.Arrays.fill(eyesOn, false);
                         fx.penOff();
                         log.add(EventLog.Kind.GESTURE, md == null ? "HANDS OFF" : "GROUP: " + md.label, t);
                         lastMode = md;
@@ -440,7 +437,7 @@ public final class App {
 
                         // 2. hand gestures: each hand has its own slot, so both hands can gesture at once
                         handSlots.update(rawHands, updDt, md);
-                        hands = hands_on ? handSlots.smoothedHands() : List.of(); // clap, saber and the overlay use what the gestures use
+                        hands = hands_on ? handSlots.smoothedHands() : List.of(); // clap, head touch and the overlay use what the gestures use
                         for (int i = 0; i < HandSlots.N; i++) {
                             HandSlots.Slot sl = handSlots.slots[i];
                             if (sl.stab.justActivated() && sl.active() != lastLogged[i]) log.add(EventLog.Kind.GESTURE, sl.active().label, t);
@@ -480,10 +477,10 @@ public final class App {
                     int w = img.getWidth(), h = img.getHeight();
                     final double faceLuma = eyeDiag != null ? EyeDiag.faceLuma(img, face) : 0; // before anything is drawn
                     Snapshot snap = analyzer.snapshot(t);
-                    double[] c = fresh && md == GestureMode.CHEER ? clap.update(hands, t) : null;
+                    double[] c = fresh && md == GestureMode.HERO ? clap.update(hands, t) : null;
                     if (c != null) {
-                        fx.clap(c[0], c[1], w, h);
-                        log.add(EventLog.Kind.GESTURE, "CLAP", t);
+                        fx.smash(c[0], c[1], w, h);
+                        log.add(EventLog.Kind.GESTURE, "HULK SMASH", t);
                     }
 
                     // DRAW group: point = write, two fingers = erase, thumbs up = next colour, both palms 3 s = clear
@@ -502,7 +499,7 @@ public final class App {
                                     Math.max(30, 0.5 * hd.size()), w, h);
                                 penGrace[i] = 0;
                             } else if (sl.raw == Gesture.POINT) {
-                                fx.inkDraw(i, hd.x[Hand.INDEX_TIP], hd.y[Hand.INDEX_TIP], w, h);
+                                fx.inkDraw(i, hd.x[Hand.INDEX_TIP], hd.y[Hand.INDEX_TIP], Math.max(0.5, Math.min(2.5, hd.size() / 130.0)), w, h); // closer hand = thicker line
                                 penGrace[i] = 0.12;
                             } else if (penGrace[i] > 0) { // a flickering frame: keep the stroke open for a moment
                                 penGrace[i] -= updDt;
@@ -538,66 +535,84 @@ public final class App {
                     } else {
                         clearHold = 0;
                     }
-                    if (md == GestureMode.CHEER || md == GestureMode.MAGIC) {
+                    if (md == GestureMode.HAPPY || md == GestureMode.HERO) {
                         for (int i = 0; i < HandSlots.N; i++) {
                             HandSlots.Slot sl = handSlots.slots[i];
-                            fx.hand(i, dt, w, h, sl.active(), sl.hand, fresh && sl.stab.justActivated(), sl.stab.heldSeconds());
+                            Gesture eff = md == GestureMode.HERO && sl.active() != Gesture.FIST ? Gesture.NONE : sl.active(); // HERO: only fists burn, pointing is for the gun
+                            fx.hand(i, dt, w, h, eff, sl.hand, fresh && sl.stab.justActivated(), sl.stab.heldSeconds());
                         }
                     }
                     if (face_on && md != GestureMode.HERO) {
                         for (int i = 0; i < People.MAX; i++) fx.updateFace(crowd.persons[i].face, crowd.persons[i].analyzer, eventsOf[i], dt, w, h);
                     }
 
-                    // laser eyes: each finger gun belongs to the nearest person; aimed at the gaze point, fired only from open eyes
-                    Hand[] gunOf = new Hand[People.MAX];
-                    if (md == GestureMode.HERO) {
-                        for (HandSlots.Slot sl : handSlots.slots) {
-                            if (sl.hand == null || sl.active() != Gesture.FINGER_GUN) continue;
-                            int best = -1;
-                            double bd = Double.MAX_VALUE;
-                            for (int i = 0; i < People.MAX; i++) {
-                                Face pf = crowd.persons[i].face;
-                                if (pf == null || gunOf[i] != null) continue;
-                                double d = Math.hypot(sl.hand.centerX() - (pf.bx + pf.bw / 2), sl.hand.centerY() - (pf.by + pf.bh / 2));
-                                if (d < bd) { bd = d; best = i; }
-                            }
-                            if (best >= 0) gunOf[best] = sl.hand;
-                        }
+                    // HERO: finger-gun shots and laser eyes. A hand on the face can hide it from the tracker, so the last good face is kept for a second.
+                    Face[] heroFace = new Face[People.MAX];
+                    for (int i = 0; i < People.MAX; i++) {
+                        Face pf = crowd.persons[i].face;
+                        if (pf != null && pf.hasMesh) { cachedFace[i] = pf; cachedAt[i] = t; }
+                        heroFace[i] = pf != null && pf.hasMesh ? pf : t - cachedAt[i] < 1.0 ? cachedFace[i] : null;
                     }
+                    // finger gun: the laser is on for as long as the gun is shown (short grace so a flickering frame does not cut it)
+                    for (int i = 0; i < HandSlots.N; i++) {
+                        HandSlots.Slot sl = handSlots.slots[i];
+                        Hand hd = sl.hand;
+                        if (md == GestureMode.HERO && hd != null && sl.raw == Gesture.FINGER_GUN) gunGrace[i] = 0.3;
+                        else gunGrace[i] = Math.max(0, gunGrace[i] - dt);
+                        boolean on = md == GestureMode.HERO && hd != null && gunGrace[i] > 0;
+                        if (on) {
+                            double dx = hd.x[Hand.INDEX_TIP] - hd.x[Hand.INDEX_MCP], dy = hd.y[Hand.INDEX_TIP] - hd.y[Hand.INDEX_MCP];
+                            if (Math.hypot(dx, dy) < 0.35 * hd.size()) { // finger points at the camera: shoot away from the head, else up
+                                Face nf = null;
+                                double bd = Double.MAX_VALUE;
+                                for (Face hf : heroFace) {
+                                    if (hf == null) continue;
+                                    double d = Math.hypot(hd.centerX() - (hf.bx + hf.bw / 2), hd.centerY() - (hf.by + hf.bh / 2));
+                                    if (d < bd) { bd = d; nf = hf; }
+                                }
+                                dx = nf == null ? 0 : hd.x[Hand.INDEX_TIP] - (nf.bx + nf.bw / 2);
+                                dy = nf == null ? -1 : hd.y[Hand.INDEX_TIP] - (nf.by + nf.bh / 2);
+                            }
+                            fx.gunLaser(i, true, hd.x[Hand.INDEX_TIP], hd.y[Hand.INDEX_TIP], dx, dy, dt, w, h);
+                            if (!gunWas[i]) log.add(EventLog.Kind.GESTURE, "FINGER LASER", t);
+                        } else {
+                            fx.gunLaser(i, false, 0, 0, 0, 0, dt, w, h);
+                        }
+                        gunWas[i] = on;
+                    }
+
+                    // laser eyes: a hand pressed against the head or the eyes; aimed at the gaze point
                     boolean laserWanted = false;
                     for (int i = 0; i < People.MAX; i++) {
                         People.Person pr = crowd.persons[i];
-                        boolean want = hands_on && gunOf[i] != null;
-                        laserWanted |= want;
+                        Face hf = heroFace[i];
+                        boolean touching = false, covered = false;
+                        if (md == GestureMode.HERO && i < ppl && hf != null) {
+                            for (Hand hd : hands) {
+                                boolean isGun = false; // a finger gun is for shooting, it never triggers the eyes
+                                for (int k = 0; k < HandSlots.N; k++) if (handSlots.slots[k].hand == hd && gunGrace[k] > 0) isGun = true;
+                                if (isGun || !HeadTouch.touches(hd, hf)) continue;
+                                touching = true;
+                                covered |= HeadTouch.coversEyes(hd, hf);
+                            }
+                        }
+                        headHold[i] = touching ? Math.min(0.6, headHold[i] + dt) : Math.max(0, headHold[i] - 3 * dt);
+                        eyesOn[i] = headHold[i] >= 0.25 || (eyesOn[i] && headHold[i] > 0); // quick on, short grace when the hand leaves
+                        laserWanted |= eyesOn[i];
                         double[] aim = laserAim(i, pr.analyzer.snapshot(t), dt, w, h);
-                        fx.updateLaser(i, want, pr.face, new boolean[] {pr.analyzer.rightEyeOpen(), pr.analyzer.leftEyeOpen()}, aim[0], aim[1], dt, w, h);
+                        boolean[] open = pr.face == null || covered ? new boolean[] {true, true} // a covered eye reads as closed: fire anyway
+                            : new boolean[] {pr.analyzer.rightEyeOpen(), pr.analyzer.leftEyeOpen()};
+                        fx.updateLaser(i, eyesOn[i], hf, open, aim[0], aim[1], dt, w, h);
                     }
                     fx.step(dt);
                     if (fx.laserOn() != wasLaser && laserWanted) log.add(EventLog.Kind.GESTURE, "LASER EYES", t);
                     wasLaser = fx.laserOn();
-
-                    // lightsaber: grip + a detected hand-holdable object (the object detector runs on its own thread)
-                    boolean hero = md == GestureMode.HERO; // saber + object detector only run in the HERO group
-                    dets = hero && watcher != null && watcher.ageSeconds() < 1.0 ? watcher.latest() : List.of();
-                    if (!hero) saberState = SaberTracker.State.OFF;
-                    else if (fresh) saberState = saberTracker.update(hands, dets, updDt);
-                    if (fresh) {
-                        String sst = saberTracker.status() + " | hands=" + hands.size() + " objs=" + dets.size()
-                            + (watcher != null ? " lastDetMs=" + watcher.lastCostMs() + " age=" + String.format("%.1f", watcher.ageSeconds()) : " NO-WATCHER");
-                        if (hero && !sst.equals(lastSaberLog) && !sst.replaceAll("[0-9.]+", "#").equals(lastSaberLogKey)) {
-                            System.out.println("[saber] " + sst);
-                        }
-                        lastSaberLog = sst; lastSaberLogKey = sst.replaceAll("[0-9.]+", "#");
-                    }
-                    fx.updateSaber(saberState, dt);
-                    if (saberState.active() != wasSaber) log.add(EventLog.Kind.GESTURE, saberState.active() ? "LIGHTSABER ON" : "LIGHTSABER OFF", t);
-                    wasSaber = saberState.active();
                     if (eyeDiag != null) {
                         StringBuilder ev = new StringBuilder();
                         for (FaceAnalyzer.Event e : faceEvents) ev.append(ev.length() == 0 ? "" : "+").append(e.type());
                         eyeDiag.row(t, md == null ? "OFF" : md.name(), face, snap, hands,
-                            fx.particleCount() > 0 || fx.laserOn() || fx.saberOn(), fx.particleCount(),
-                            fx.laserOn(), fx.saberOn(), ev.length() == 0 ? "-" : ev.toString(), faceLuma);
+                            fx.particleCount() > 0 || fx.laserOn(), fx.particleCount(),
+                            fx.laserOn(), false, ev.length() == 0 ? "-" : ev.toString(), faceLuma);
                     }
 
                     // 5. compose video layer; the HUD is drawn crisply by the panel
@@ -612,7 +627,6 @@ public final class App {
                     fx.render(g2);
                     if (overlay_on) {
                         drawHands(g2, hands);
-                        if (hands_on) drawObjects(g2, dets, saberState.active());
                     }
                     g2.dispose();
 
@@ -634,7 +648,7 @@ public final class App {
                     msFx = smooth(msFx, (System.nanoTime() - tFx) / 1e6);
                     String timing = !debug ? null : String.format("CAM %.0f  HAND %.0f  FACE %.0f  FX %.0f MS  PALM %.0f%%  |  SHOW %.0f  TRACK %.0f FPS  OVERLAY AGE %.0f MS",
                         msCam, msHand, msFace, msFx, handTracker.palmRunRatio() * 100, fps, trackFps, latency);
-                    Hud.Info info = new Hud.Info(fps, latency, hands.size(), gestureLabel(handSlots), t, calm, md == null ? -1 : md.ordinal(), face_on, overlay_on, guideOn, saberTracker.status(), saberState.active(), md == null ? "HANDS OFF  /  PICK A GROUP: KEYS 1-4" : md.hint, vcam.status(), ppl, crowd.visible(), timing);
+                    Hud.Info info = new Hud.Info(fps, latency, hands.size(), gestureLabel(handSlots), t, calm, md == null ? -1 : md.ordinal(), face_on, overlay_on, guideOn, md == null ? "HANDS OFF  /  PICK A GROUP: KEYS 1-3" : md.hint, vcam.status(), ppl, crowd.visible(), timing);
                     shown = new Frame(img, snap, log.snapshot(), info, calm ? 0 : fx.shake()); // img is never touched again
                     SwingUtilities.invokeLater(panel::repaint);
                     statShow++;
@@ -764,22 +778,6 @@ public final class App {
         }
         if (closed) p.closePath();
         g.draw(p);
-    }
-
-    /** Thin boxes around detected hand-holdable objects, so it is visible what the saber logic is looking at. */
-    static void drawObjects(Graphics2D g, List<ObjectDetector.Det> dets, boolean saberOn) {
-        for (ObjectDetector.Det d : dets) {
-            g.setColor(Theme.alpha(saberOn ? Theme.PRIMARY : Theme.CYAN, 0.8));
-            g.setStroke(new BasicStroke(2f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10, new float[] {8, 6}, 0));
-            g.draw(new RoundRectangle2D.Double(d.x1(), d.y1(), d.w(), d.h(), 8, 8));
-            g.setFont(Theme.bold(14));
-            String t = String.format("%s %.0f%%", d.label(), d.score() * 100);
-            g.setColor(new Color(13, 17, 23, 215));
-            double tw = g.getFontMetrics().stringWidth(t) + 12;
-            g.fill(new RoundRectangle2D.Double(d.x1(), Math.max(0, d.y1() - 22), tw, 20, 6, 6));
-            g.setColor(Theme.FG);
-            g.drawString(t, (float) (d.x1() + 6), (float) Math.max(15, d.y1() - 7));
-        }
     }
 
     static void drawHands(Graphics2D g, List<Hand> hands) {

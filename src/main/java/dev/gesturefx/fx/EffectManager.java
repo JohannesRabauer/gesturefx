@@ -4,11 +4,11 @@ import static dev.gesturefx.tracking.MeshIdx.*;
 
 import dev.gesturefx.analysis.FaceAnalyzer;
 import dev.gesturefx.gesture.Gesture;
-import dev.gesturefx.gesture.SaberTracker;
 import dev.gesturefx.tracking.Face;
 import dev.gesturefx.tracking.Hand;
 import java.awt.Color;
 import java.awt.Graphics2D;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 
@@ -19,7 +19,10 @@ public final class EffectManager {
     private final Random rnd;
     /** One independent effect set per hand slot, so two hands can run the same gesture at once. */
     private final List<List<Effect>> effectsBySlot = java.util.stream.IntStream.range(0, dev.gesturefx.gesture.HandSlots.N).mapToObj(i -> newEffects()).toList();
-    private final Saber saber = new Saber();
+    private final LaserShots shots = new LaserShots();
+    private final List<double[]> waves = new ArrayList<>();   // rainbow waves in flight: x, y, age, r0
+    private final double[] palmTimer = new double[dev.gesturefx.gesture.HandSlots.N], palmCarry = new double[dev.gesturefx.gesture.HandSlots.N];
+    private static final double WAVE_LIFE = 1.1, WAVE_GROWTH = 540;
     private final LaserEyes[] lasers = {new LaserEyes(), new LaserEyes(), new LaserEyes()}; // one per person
     private double shake;
     private double haloCarry, breathCarry;
@@ -35,7 +38,7 @@ public final class EffectManager {
     }
 
     private static List<Effect> newEffects() {
-        return List.of(new Effects.Confetti(), new Effects.Sparkles(), new Effects.Shockwave(),
+        return List.of(new Effects.Confetti(), new Effects.Sparkles(),
             new Effects.Fireworks(), new Effects.Hearts(), new MoreEffects.Fire(),
             new MoreEffects.Starburst(), new MoreEffects.HeartRain());
     }
@@ -53,6 +56,10 @@ public final class EffectManager {
         if (active == Gesture.NONE || hand == null) return;
         particles.viewport(w, h);
         EffectContext ctx = new EffectContext(dt, w, h, hand, justActivated, held, particles, rnd);
+        if (active == Gesture.OPEN_PALM) {
+            rainbowPalm(slot, ctx);
+            return;
+        }
         for (Effect e : effectsBySlot.get(slot)) {
             if (e.trigger() == active) e.update(ctx);
         }
@@ -61,9 +68,9 @@ public final class EffectManager {
     // ------------------------------------------------------------------ ink (DRAW group)
 
     /** The hand in {@code slot} is writing at (x, y). */
-    public void inkDraw(int slot, double x, double y, int w, int h) {
+    public void inkDraw(int slot, double x, double y, double widthScale, int w, int h) {
         ink.setSize(w, h);
-        ink.add(slot, x, y);
+        ink.add(slot, x, y, widthScale);
     }
 
     /** The hand in {@code slot} stopped writing: the next touch starts a new stroke. */
@@ -104,33 +111,158 @@ public final class EffectManager {
     public void step(double dt) {
         clock += dt;
         ink.update(dt);
+        shots.update(dt);
+        updateWaves(dt);
         particles.update(dt);
         shake *= Math.exp(-dt * 6);
     }
 
-    /** Two hands met quickly: big burst plus a screen shake. */
-    public void clap(double x, double y, int w, int h) {
+    // ------------------------------------------------------------------ rainbow palm (HAPPY group)
+
+    private static Color rainbow(int i, int n) {
+        return Color.getHSBColor(0.78f * (1f - (float) i / (n - 1)), 0.9f, 1f); // red outside, violet inside
+    }
+
+    /** Open palm: a rainbow wave leaves the palm every half second and wipes every other effect it reaches; sparkles stream off the hand. */
+    private void rainbowPalm(int slot, EffectContext c) {
+        Hand hd = c.hand();
+        palmTimer[slot] -= c.dt();
+        if (c.justActivated()) palmTimer[slot] = 0;
+        if (palmTimer[slot] <= 0) {
+            palmTimer[slot] = 0.55;
+            double x = hd.centerX(), y = hd.centerY(), r0 = Math.max(40, hd.size() * 0.55);
+            for (int i = 0; i < 7; i++) {
+                Particle p = new Particle();
+                p.shape = Particle.Shape.RING;
+                p.immune = true;
+                p.x = x;
+                p.y = y;
+                p.size = r0 - i * 6;
+                p.growth = WAVE_GROWTH - i * 26;
+                p.maxLife = p.life = WAVE_LIFE;
+                p.color = rainbow(i, 7);
+                particles.add(p);
+            }
+            waves.add(new double[] {x, y, 0, r0});
+        }
+        palmCarry[slot] += c.dt() * 70;
+        for (; palmCarry[slot] >= 1; palmCarry[slot]--) {
+            Particle p = new Particle();
+            p.shape = rnd.nextInt(3) == 0 ? Particle.Shape.STAR : Particle.Shape.CIRCLE;
+            p.immune = true;
+            p.pop = true;
+            double a = rnd.nextDouble() * Math.PI * 2, rr = hd.size() * (0.2 + rnd.nextDouble() * 0.5), v = 60 + rnd.nextDouble() * 200;
+            p.x = hd.centerX() + Math.cos(a) * rr;
+            p.y = hd.centerY() + Math.sin(a) * rr;
+            p.vx = Math.cos(a) * v;
+            p.vy = Math.sin(a) * v - 30;
+            p.drag = 1.2;
+            p.size = 5 + rnd.nextDouble() * 8;
+            p.trail = 0.05f;
+            p.endScale = 0.3f;
+            p.maxLife = p.life = 0.7 + rnd.nextDouble() * 0.6;
+            p.color = Color.getHSBColor((float) ((clock * 0.6 + rnd.nextDouble() * 0.5) % 1.0), 0.8f, 1f);
+            particles.add(p, rnd.nextDouble() * c.dt());
+        }
+    }
+
+    /** The wave front wipes everything inside its outer (red) edge, whatever the hand does afterwards. */
+    private void updateWaves(double dt) {
+        for (int i = waves.size() - 1; i >= 0; i--) {
+            double[] wv = waves.get(i);
+            wv[2] += dt;
+            double a = Math.min(wv[2], WAVE_LIFE);
+            particles.erase(wv[0], wv[1], wv[3] + 2 * WAVE_GROWTH * a - WAVE_GROWTH * a * a / WAVE_LIFE + 10);
+            if (wv[2] >= WAVE_LIFE) waves.remove(i);
+        }
+    }
+
+    // ------------------------------------------------------------------ HERO group: laser shots, Hulk smash
+
+    /** Finger gun: while {@code on}, a laser runs from the fingertip (x, y) along (dx, dy) to the edge of the picture. */
+    public void gunLaser(int slot, boolean on, double x, double y, double dx, double dy, double dt, int w, int h) {
+        double len = Math.hypot(dx, dy);
+        if (!on || len < 1e-6) {
+            shots.hold(slot, false, 0, 0, 0, 0, 0, dt);
+            return;
+        }
+        dx /= len;
+        dy /= len;
+        double t = 1e9;
+        if (dx > 1e-9) t = Math.min(t, (w - x) / dx); else if (dx < -1e-9) t = Math.min(t, -x / dx);
+        if (dy > 1e-9) t = Math.min(t, (h - y) / dy); else if (dy < -1e-9) t = Math.min(t, -y / dy);
+        t = Math.max(t, 80);
+        double ex = x + dx * t, ey = y + dy * t, unit = Math.max(2.5, h * 0.0045);
+        shots.hold(slot, true, x, y, ex, ey, unit, dt);
         particles.viewport(w, h);
-        shake = 14;
+        for (int k = 0; k < 2; k++) { // sparks where the beam lands
+            Particle p = new Particle();
+            p.shape = Particle.Shape.CIRCLE;
+            p.x = ex;
+            p.y = ey;
+            double a = rnd.nextDouble() * Math.PI * 2, v = 80 + rnd.nextDouble() * 260;
+            p.vx = Math.cos(a) * v;
+            p.vy = Math.sin(a) * v;
+            p.drag = 2.2;
+            p.gravity = 200;
+            p.size = 2 + rnd.nextDouble() * 3;
+            p.trail = 0.045f;
+            p.endScale = 0.3f;
+            p.maxLife = p.life = 0.25 + rnd.nextDouble() * 0.35;
+            p.color = rnd.nextBoolean() ? new Color(120, 225, 255) : new Color(235, 250, 255);
+            p.colorEnd = new Color(20, 90, 200);
+            particles.add(p, rnd.nextDouble() * dt);
+        }
+    }
+
+    /** Hulk smash: two hands slammed together. Green shockwave, flying rubble, dust and a hard screen shake. */
+    public void smash(double x, double y, int w, int h) {
+        particles.viewport(w, h);
+        shake = 30;
         EffectContext c = new EffectContext(0, w, h, null, true, 0, particles, rnd);
-        MoreEffects.ring(c, x, y, 30, 900, Color.WHITE);
-        MoreEffects.ring(c, x, y, 20, 650, new Color(0, 229, 255));
-        MoreEffects.starburst(c, x, y, 44, new Color(255, 213, 79));
-        for (int i = 0; i < 90; i++) {
+        Particle flash = new Particle();
+        flash.x = x;
+        flash.y = y;
+        flash.size = Math.max(w, h) * 0.22;
+        flash.maxLife = flash.life = 0.2;
+        flash.color = Color.WHITE;
+        flash.colorEnd = new Color(120, 255, 90);
+        particles.add(flash);
+        MoreEffects.ring(c, x, y, 30, 1250, Color.WHITE);
+        MoreEffects.ring(c, x, y, 26, 980, new Color(90, 235, 70));
+        MoreEffects.ring(c, x, y, 20, 720, new Color(40, 170, 40));
+        Color[] rock = {new Color(120, 110, 96), new Color(86, 80, 72), new Color(150, 138, 118), new Color(70, 150, 60)};
+        for (int i = 0; i < 70; i++) { // rubble thrown up and out
             Particle p = new Particle();
             p.shape = Particle.Shape.RECT;
-            p.x = x;
+            p.x = x + (rnd.nextDouble() - 0.5) * 60;
             p.y = y;
-            double a = rnd.nextDouble() * Math.PI * 2, v = 200 + rnd.nextDouble() * 600;
+            double a = -Math.PI / 2 + (rnd.nextDouble() - 0.5) * 2.4, v = 350 + rnd.nextDouble() * 750;
             p.vx = Math.cos(a) * v;
-            p.vy = Math.sin(a) * v - 200;
-            p.gravity = 600;
-            p.drag = 0.8;
-            p.size = 10 + rnd.nextDouble() * 10;
-            p.spin = (rnd.nextDouble() - 0.5) * 10;
-            p.flutterSpeed = 8;
-            p.maxLife = p.life = 2 + rnd.nextDouble();
-            p.color = Effects.PARTY[rnd.nextInt(Effects.PARTY.length)];
+            p.vy = Math.sin(a) * v;
+            p.gravity = 1100;
+            p.drag = 0.5;
+            p.size = 9 + rnd.nextDouble() * 18;
+            p.rot = rnd.nextDouble() * Math.PI;
+            p.spin = (rnd.nextDouble() - 0.5) * 14;
+            p.maxLife = p.life = 1.4 + rnd.nextDouble() * 1.0;
+            p.color = rock[rnd.nextInt(rock.length)];
+            particles.add(p);
+        }
+        for (int i = 0; i < 22; i++) { // dust cloud rolling outwards
+            Particle p = new Particle();
+            p.shape = Particle.Shape.CIRCLE;
+            p.x = x + (rnd.nextDouble() - 0.5) * 80;
+            p.y = y + (rnd.nextDouble() - 0.5) * 30;
+            double a = rnd.nextDouble() * Math.PI * 2, v = 80 + rnd.nextDouble() * 320;
+            p.vx = Math.cos(a) * v;
+            p.vy = Math.sin(a) * v * 0.5 - 40;
+            p.drag = 2.0;
+            p.size = 16 + rnd.nextDouble() * 22;
+            p.growth = 36;
+            p.maxLife = p.life = 0.9 + rnd.nextDouble() * 0.7;
+            p.color = new Color(150, 132, 104);
+            p.colorEnd = new Color(60, 54, 44);
             particles.add(p);
         }
     }
@@ -234,7 +366,7 @@ public final class EffectManager {
         }
     }
 
-    // ------------------------------------------------------------------ laser eyes + lightsaber
+    // ------------------------------------------------------------------ laser eyes
 
     /** Laser eyes: beams from both irises towards the gaze point (normalised screen coordinates). */
     public void updateLaser(int person, boolean active, Face f, boolean[] open, double targetX, double targetY, double dt, int w, int h) {
@@ -255,27 +387,12 @@ public final class EffectManager {
         return false;
     }
 
-    /** Lightsaber on a held object: the blade starts at the object's near end and runs along it, covering it. */
-    public void updateSaber(SaberTracker.State st, double dt) {
-        if (!st.active()) {
-            saber.update(false, 0, 0, 0, -1, 0, 1, dt, particles, rnd);
-            return;
-        }
-        double size = st.size();
-        double blade = Math.max(1.3 * st.length(), 2.2 * size); // a bit longer than the object it replaces
-        saber.update(true, st.bx(), st.by(), st.dx(), st.dy(), blade, Math.max(size * 0.07, blade * 0.016), dt, particles, rnd);
-    }
-
-    public boolean saberOn() {
-        return saber.isOn();
-    }
-
     // ------------------------------------------------------------------ output
 
     public void render(Graphics2D g) {
         ink.render(g);
-        saber.render(g);
         for (LaserEyes l : lasers) l.render(g);
+        shots.render(g);
         particles.render(g);
     }
 

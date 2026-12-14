@@ -62,6 +62,22 @@ public final class ParticleSystem {
         return n;
     }
 
+    /** Removes every particle within r of (x, y) except the immune ones. @return how many were removed */
+    public int erase(double x, double y, double r) {
+        double r2 = r * r;
+        int w = 0;
+        for (int i = 0; i < n; i++) {
+            Particle p = ps[i];
+            double dx = p.x - x, dy = p.y - y;
+            if (!p.immune && dx * dx + dy * dy <= r2) continue;
+            ps[w++] = p;
+        }
+        int removed = n - w;
+        for (int i = w; i < n; i++) ps[i] = null;
+        n = w;
+        return removed;
+    }
+
     public void update(double dt) {
         int steps = Math.max(1, Math.min(8, (int) Math.ceil(dt / MAX_STEP - 1e-9)));
         double sdt = dt / steps;

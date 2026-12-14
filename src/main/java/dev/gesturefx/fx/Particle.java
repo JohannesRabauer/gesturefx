@@ -27,6 +27,8 @@ public final class Particle {
     public float endScale = 1f;
     /** Stars and hearts pop in with a small overshoot. */
     public boolean pop;
+    /** Survives {@link ParticleSystem#erase}: the rainbow wave's own sparkles and rings. */
+    public boolean immune;
 
     float phase;        // set by ParticleSystem, desynchronises flicker
     Color[] shades;     // lazily built confetti shades

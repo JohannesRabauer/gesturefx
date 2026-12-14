@@ -96,31 +96,6 @@ public final class Effects {
         }
     }
 
-    /** Open palm held up: concentric shockwave rings pulse out of the palm. */
-    public static final class Shockwave implements Effect {
-        private double timer;
-
-        public Gesture trigger() { return Gesture.OPEN_PALM; }
-
-        public void update(EffectContext c) {
-            timer -= c.dt();
-            if (timer > 0) return;
-            timer = 0.45;
-            Color[] rainbow = {new Color(255, 82, 82), new Color(255, 193, 7), new Color(76, 175, 80), new Color(33, 150, 243)};
-            for (int i = 0; i < rainbow.length; i++) {
-                Particle p = new Particle();
-                p.shape = Particle.Shape.RING;
-                p.x = c.hand().centerX();
-                p.y = c.hand().centerY();
-                p.size = c.hand().size() * 0.5 + i * 6;
-                p.growth = 520 - i * 40;
-                p.maxLife = p.life = 1.1;
-                p.color = rainbow[i];
-                c.particles().add(p);
-            }
-        }
-    }
-
     /** Rock-on sign: fireworks burst around the hand. */
     public static final class Fireworks implements Effect {
         private double timer;

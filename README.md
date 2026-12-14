@@ -1,11 +1,11 @@
 # GestureFX
 
-Live webcam + gesture / face / object driven effects and a real-time analytics HUD.
-Java 25, fully local (ONNX models via OpenCV DNN on the CPU; the object detector can optionally use the GPU), no cloud, no generative AI.
+Live webcam + gesture / face driven effects and a real-time analytics HUD.
+Java 25, fully local (ONNX models via OpenCV DNN on the CPU), no cloud, no generative AI.
 
 ```
-webcam -> hands (palm + 21 landmarks) | face (YuNet -> 478-pt mesh + irises -> emotion net) | objects (YOLOX)
-       -> geometric rules + smoothing -> effects (particles, ink, laser, saber) + HUD
+webcam -> hands (palm + 21 landmarks) | face (YuNet -> 478-pt mesh + irises -> emotion net)
+       -> geometric rules + smoothing -> effects (particles, ink, lasers) + HUD
 ```
 
 ## Run
@@ -14,26 +14,15 @@ mvn exec:java                      # camera 0
 mvn exec:java -Dexec.args="1"      # camera 1
 ```
 
-## Optional: GPU for the object detector (lightsaber)
-The object detector is the slowest part (about 300 ms per run on the CPU). `powershell tools/setup-gpu.ps1` downloads
-ONNX Runtime with DirectML, Microsoft's `DirectML.dll` and a float32 YOLOX model into `gpu/` (about 240 MB, git-ignored,
-checksum / signature checked). On the next start the detector runs on the fastest DirectX 12 GPU (about 30 ms here,
-RTX 3060 Laptop) and the console prints `[gpu] object detector on DirectML adapter N`. Without `gpu/`, or after any GPU
-error, it falls back to the CPU. `-Dgesturefx.gpu=false` forces the CPU, `-Dgesturefx.gpuDevice=N` picks an adapter.
-`ObjCheck` (`mvn exec:java -Dexec.mainClass=dev.gesturefx.ObjCheck -Dexec.args="models photo.jpg"`) times and prints detections.
-The face and hand nets stay on the CPU: they take 2-15 ms there and gained little on the GPU in a first test.
-
 ## Gesture groups
-Only the selected group is recognised, which keeps recognition clean. Hand shapes that differ only by the thumb
-(fist / thumbs up, rock on / I love you, pointing / finger gun) are split across groups, and a sloppy thumb is snapped
-to the look-alike the group allows.
+Only the selected group is recognised, which keeps recognition clean. Look-alike hand shapes (fist / thumbs up, pointing /
+finger gun) are told apart by the group, and a sloppy thumb is snapped to the look-alike the group allows.
 
 | Key | Group | Gestures |
 |---|---|---|
-| `1` | **CHEER** | thumbs up (confetti), peace (stars), rock on (fireworks), open palm (shockwaves), clap |
-| `2` | **MAGIC** | fist (fire), I love you (heart rain), pointing (hearts), OK sign (starburst) |
-| `3` | **HERO** | finger gun = laser eyes (aim with the finger, each eye fires only while open); hold an object = lightsaber |
-| `4` | **DRAW** | point = write, two fingers = eraser, thumbs up = next ink colour, both open palms held 3 s = clear all |
+| `1` | **HAPPY** | pointing = hearts from the finger, I love you = hearts all around, **open palm = rainbow wave that wipes every other effect it reaches**, thumbs up (confetti), peace (stars), rock on (fireworks), OK sign (starburst) |
+| `2` | **HERO** | fist = flaming fists, **finger gun = a laser from the fingertip for as long as you hold it**, **press a hand against your head or eyes = laser eyes** (aimed at your gaze), **clap / folded hands = Hulk smash** (shockwave, rubble, screen shake) |
+| `3` | **DRAW** | point = write (closer to the camera = thicker line), two fingers = eraser, thumbs up = next ink colour, both open palms held 3 s = clear all |
 
 Drawings stay on screen until you erase or clear them. Each hand can write on its own.
 
@@ -42,10 +31,10 @@ Press a group's key again to switch hand tracking off. Both hands gesture indepe
 ## Other controls
 | Key / button | Action |
 |---|---|
-| `5` / FACE | face effects and face events (paused in HERO; the dashboard keeps analysing the face) |
-| `6` / OVERLAY | hand skeleton, face outlines, brackets, object boxes drawn on the video |
-| `7` or `G` / GUIDE | the gesture guide (what every gesture does) |
-| `P` | how many people are in front of the camera (1-3, default 1) |
+| `4` / FACE | face effects and face events (paused in HERO; the dashboard keeps analysing the face) |
+| `5` / OVERLAY | hand skeleton, face outlines and brackets drawn on the video |
+| `6` or `G` / GUIDE | the gesture guide (what every gesture does) |
+| `P` | most people tracked at once (1-3, default 3: only the people actually present cost time) |
 | `D` | dense mesh dots + timing line | `H` hide HUD | `C` calibrate gaze (look at screen centre) | `M` calm mode | `Esc` quit |
 
 ## Performance and the timing readout
@@ -57,7 +46,7 @@ stays above 0.5 (new hands need 0.7). Options: `-Dgesturefx.handTrack=false` (pa
 
 **Landmark smoothing.** Hand landmarks (per hand slot) and the 478 face-mesh points (per person) go through a
 [One Euro filter](https://cristal.univ-lille.fr/~casiez/1euro): steady at rest, little lag on fast moves. The
-gesture rules, laser aim, ink, saber, face effects and the debug overlay all see the smoothed points. Filter state
+gesture rules, laser aim, ink, face effects and the debug overlay all see the smoothed points. Filter state
 restarts when a hand/face is lost for 0.25 s or jumps away. Speeds are measured in hand sizes / face widths per second,
 so it behaves the same at any distance. Flags: `-Dgesturefx.smooth=false` (off),
 `-Dgesturefx.smooth.handMinCutoff=1.0` / `faceMinCutoff=1.0` (Hz; lower = steadier, laggier),
@@ -70,7 +59,7 @@ compares both hand paths on a still image or camera frame.
 
 ## Pipeline (smooth video even when tracking is slow)
 Three stages run on their own threads: **capture** keeps only the newest mirrored camera frame; **tracking** takes the
-newest frame, runs hands + faces (+ object watcher) and publishes the latest raw detections; the **logic/render loop**
+newest frame, runs hands + faces and publishes the latest raw detections; the **logic/render loop**
 runs at a steady `-Dgesturefx.fps=30` with the real-clock `dt`, draws the newest camera frame and applies the newest
 tracking result (gesture/face state is advanced once per result, effects every tick). Only the logic thread touches
 `HandSlots`, `People`, filters and analyzers. Overlays come from a slightly older frame than the picture; `D` shows
@@ -92,11 +81,11 @@ written words read correctly to you and appear reversed to others unless you set
 another Python, `-Dgesturefx.vcamArgs=--dry-run` tests the pipe without any driver.
 
 ## Several people (up to 3)
-Press `P` to set how many people are on screen. The number limits what the trackers look for (faces: the N largest, hands: 2 per
-person), which keeps stray detections out and saves time. Each person has their own face analysis (blinks, gaze, smile, face
+By default up to 3 people are tracked at once; `P` lowers the limit (faces: the N largest, hands: 2 per person), which keeps
+stray detections (posters, reflections) out and saves time. Each person has their own face analysis (blinks, gaze, smile, face
 events and their effects; log entries are prefixed `P1`, `P2`, `P3`); the dashboard shows the largest face. Every hand gestures
-independently, and in HERO each finger gun fires the laser eyes of the nearest person. The `PEOPLE seen/set` chip turns amber
-while fewer people are found than set. Limits: one lightsaber at a time; clearing the ink needs any two open palms.
+independently, and in HERO a hand on a head fires the laser eyes of that person. The `PEOPLE seen (MAX n)` chip shows how many
+faces are found. Clearing the ink needs any two open palms.
 Cost: roughly +13-15 ms of face processing per extra person (`MultiTest` tiles a frame to measure it).
 
 **Face mesh tracking.** Like MediaPipe, a face that had a good mesh last frame is followed with the mesh net alone (ROI from the
@@ -111,15 +100,23 @@ stage 38/53/69 ms before, 23/36/51 ms now (steady frames about 14/27/39 ms witho
 ## Face events
 Wink, big smile, mouth open (rainbow breath), eyebrows up, surprise, mood changes, looking away.
 
-## Lightsaber
-Hold a bottle, cup, bat, umbrella, phone ... in your hand: a local object detector sees it, and a blade ignites
-along the object's axis from its far end. It disappears when you let go.
+## HERO details
+**Finger laser.** Show the finger gun (index + thumb out): a laser beam runs from the fingertip along the finger to the edge
+of the picture and stays on while you hold the pose. A finger pointing straight at the camera shoots away from your head.
+**Laser eyes.** A hand (any shape except the finger gun, which only shoots from the finger) with a fingertip or the palm on the head zone (hair to nose) for a quarter of a second fires
+both eyes at your gaze point; they stop shortly after the hand leaves. A hand over the eyes can hide the face from the tracker,
+so the last good face is used for up to a second.
+**Hulk smash.** Two hands pressed together or folded (once per episode) = green shockwave, flying rubble, dust and a hard shake.
+
+## Archived: lightsaber
+The lightsaber and its object detector (YOLOX, optional DirectML GPU path) were removed from the app and live in
+`archive/lightsaber/` with a note on how to bring them back (last wired-up commit: `bcb8bc8`).
 
 ## Models (models/)
-MediaPipe palm + hand landmarks, YuNet, MediaPipe face mesh (Apache-2.0), MobileFaceNet expression, YOLOX-S int8
-(all from the OpenCV model zoo / Hugging Face). `-Dgesturefx.objScore=0.25` tunes object sensitivity.
+MediaPipe palm + hand landmarks, YuNet, MediaPipe face mesh (Apache-2.0), MobileFaceNet expression
+(all from the OpenCV model zoo / Hugging Face). `models/object_detection_yolox_2022nov_int8.onnx` is only used by the archived saber.
 
 ## Tools
-`SelfTest`, `HudPreview`, `EffectsPreview` render/inspect still photos without a camera.
+`SelfTest`, `HudPreview` render/inspect still photos without a camera; `FxBench sheets <dir>` renders every effect on a synthetic scene.
 
 The models are third-party: check each one's license (OpenCV model zoo, MediaPipe, Hugging Face) before redistributing. The font is Share Tech Mono (OFL).

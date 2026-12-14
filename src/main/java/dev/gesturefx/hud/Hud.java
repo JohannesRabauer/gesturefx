@@ -18,31 +18,28 @@ public final class Hud {
     /** Per-frame facts that are not part of the face snapshot. */
     public record Info(double fps, double latencyMs, int hands, String gesture, double time, boolean calm,
                        int mode, boolean faceOn, boolean overlayOn, boolean guideOn,
-                       String saberStatus, boolean saberActive, String modeHint, String vcamStatus,
+                       String modeHint, String vcamStatus,
                        int people, int peopleSeen, String timing) {
         /** Without the debug timing line. */
         public Info(double fps, double latencyMs, int hands, String gesture, double time, boolean calm,
                     int mode, boolean faceOn, boolean overlayOn, boolean guideOn,
-                    String saberStatus, boolean saberActive, String modeHint, String vcamStatus,
-                    int people, int peopleSeen) {
-            this(fps, latencyMs, hands, gesture, time, calm, mode, faceOn, overlayOn, guideOn, saberStatus, saberActive,
-                modeHint, vcamStatus, people, peopleSeen, null);
+                    String modeHint, String vcamStatus, int people, int peopleSeen) {
+            this(fps, latencyMs, hands, gesture, time, calm, mode, faceOn, overlayOn, guideOn, modeHint, vcamStatus, people, peopleSeen, null);
         }
 
         /** Single-person form (previews). */
         public Info(double fps, double latencyMs, int hands, String gesture, double time, boolean calm,
                     int mode, boolean faceOn, boolean overlayOn, boolean guideOn,
-                    String saberStatus, boolean saberActive, String modeHint, String vcamStatus) {
-            this(fps, latencyMs, hands, gesture, time, calm, mode, faceOn, overlayOn, guideOn, saberStatus, saberActive,
-                modeHint, vcamStatus, 1, 1, null);
+                    String modeHint, String vcamStatus) {
+            this(fps, latencyMs, hands, gesture, time, calm, mode, faceOn, overlayOn, guideOn, modeHint, vcamStatus, 1, 1, null);
         }
 
         /** Hand tracking is on whenever a gesture group is selected. */
         public boolean handsOn() { return mode >= 0; }
     }
 
-    /** Number of top-bar toggle buttons: 0-3 = gesture groups (radio), 4 = face, 5 = overlay, 6 = guide. */
-    public static final int BUTTONS = 7;
+    /** Number of top-bar toggle buttons: 0-2 = gesture groups (radio), 3 = face, 4 = overlay, 5 = guide. */
+    public static final int BUTTONS = 6;
     private final java.awt.geom.Rectangle2D.Double[] buttonRects = new java.awt.geom.Rectangle2D.Double[BUTTONS];
     private volatile int hover = -1;
     private volatile boolean buttonsShown;
@@ -79,7 +76,6 @@ public final class Hud {
         double h2 = gazePanel(g, m, y + h1 + 10 * s, colW, sn);
         double gy = y + h1 + h2 + 20 * s;
         double hg = groupPanel(g, m, gy, colW, info);
-        if (info.mode() == 2) saberPanel(g, m, gy + hg + 8 * s, colW, info);
 
         // right column
         double rx = W - m - colW;
@@ -120,9 +116,9 @@ public final class Hud {
         x += 15 * s + g.getFontMetrics().stringWidth("LIVE") + 22 * s;
 
         // toggle buttons: [1] HANDS  [2] FACE  [3] OVERLAY, each with an explicit ON / OFF word
-        String[] names = {"CHEER", "MAGIC", "HERO", "DRAW", "FACE", "OVERLAY", "GUIDE"};
-        boolean[] on = {info.mode() == 0, info.mode() == 1, info.mode() == 2, info.mode() == 3, info.faceOn(), info.overlayOn(), info.guideOn()};
-        Color[] accent = {Theme.AMBER, Theme.MAGENTA, Theme.ALERT, Theme.PRIMARY, new Color(180, 140, 255), Theme.CYAN, Theme.FG};
+        String[] names = {"HAPPY", "HERO", "DRAW", "FACE", "OVERLAY", "GUIDE"};
+        boolean[] on = {info.mode() == 0, info.mode() == 1, info.mode() == 2, info.faceOn(), info.overlayOn(), info.guideOn()};
+        Color[] accent = {Theme.MAGENTA, Theme.ALERT, Theme.PRIMARY, new Color(180, 140, 255), Theme.CYAN, Theme.FG};
         g.setFont(Theme.label(13 * s));
         FontMetrics fm = g.getFontMetrics();
         double bx = x, bh = 28 * s, by = 17 * s;
@@ -150,7 +146,7 @@ public final class Hud {
             g.setColor(on[i] ? accent[i] : Theme.MUTED);
             g.drawString(state, (float) (bx + bw - 12 * s - fm.stringWidth(state)), (float) (by + bh / 2 + 4.5 * s));
             bx += bw + 6 * s;
-            if (i == 3) bx += 8 * s; // visual gap between the gesture groups and the toggles
+            if (i == 2) bx += 8 * s; // visual gap between the gesture groups and the toggles
         }
         buttonsShown = true;
         double limit = bx + 4 * s;
@@ -163,9 +159,9 @@ public final class Hud {
             sn.present() ? "FACE LOCKED" : "NO FACE",
             "GESTURE " + (info.handsOn() ? info.gesture().toUpperCase() : "OFF"),
             "VCAM " + info.vcamStatus().toUpperCase(),
-            "PEOPLE " + info.peopleSeen() + "/" + info.people()};
+            "PEOPLE " + info.peopleSeen() + " (MAX " + info.people() + ")"};
         Color vt = info.vcamStatus().startsWith("ON") ? Theme.PRIMARY : info.vcamStatus().startsWith("ERROR") ? Theme.ALERT : Theme.MUTED;
-        Color[] tint = {Theme.FG, Theme.FG, Theme.FG, sn.present() ? Theme.PRIMARY : Theme.ALERT, Theme.CYAN, vt, info.peopleSeen() >= info.people() ? Theme.PRIMARY : Theme.AMBER};
+        Color[] tint = {Theme.FG, Theme.FG, Theme.FG, sn.present() ? Theme.PRIMARY : Theme.ALERT, Theme.CYAN, vt, info.peopleSeen() > 0 ? Theme.PRIMARY : Theme.MUTED};
         int[] priority = {4, 5, 3, 0, 6, 2, 1}; // draw order from the right
         double right = W - m;
         boolean[] show = new boolean[chips.length];
@@ -415,37 +411,29 @@ public final class Hud {
     }
 
 
-    // ------------------------------------------------------------------ lightsaber status + guide
-
-    private void saberPanel(Graphics2D g, double x, double y, double w, Info info) {
-        double h = 58 * s;
-        panel(g, x, y, w, h, "LIGHTSABER", info.saberActive() ? Theme.PRIMARY : Theme.AMBER);
-        g.setFont(Theme.font(13 * s));
-        g.setColor(info.saberActive() ? Theme.PRIMARY : Theme.MUTED);
-        g.drawString(info.handsOn() ? info.saberStatus() : "HANDS OFF", (float) (x + 14 * s), (float) (y + 46 * s));
-    }
+    // ------------------------------------------------------------------ guide
 
     private record Entry(String name, String how, String effect, String match, int group) {}
 
-    private static final String[] GROUPS = {"CHEER", "MAGIC", "HERO", "DRAW"};
-    private static final Color[] GROUP_COLOR = {Theme.AMBER, Theme.MAGENTA, Theme.ALERT, Theme.PRIMARY};
+    private static final String[] GROUPS = {"HAPPY", "HERO", "DRAW"};
+    private static final Color[] GROUP_COLOR = {Theme.MAGENTA, Theme.ALERT, Theme.PRIMARY};
 
     private static final Entry[] HAND_GUIDE = {
+        new Entry("POINTING", "index finger out", "HEARTS FROM THE FINGER", "Pointing", 0),
+        new Entry("I LOVE YOU", "thumb + index + pinky", "HEARTS ALL AROUND", "I love you", 0),
+        new Entry("OPEN PALM", "all fingers spread", "RAINBOW WAVE, WIPES EFFECTS", "Open palm", 0),
         new Entry("THUMBS UP", "fist, thumb pointing up", "CONFETTI RAIN", "Thumbs up", 0),
         new Entry("PEACE", "index + middle finger up", "GOLD STARS", "Peace", 0),
         new Entry("ROCK ON", "index + pinky up", "FIREWORKS", "Rock on", 0),
-        new Entry("OPEN PALM", "all fingers spread", "RAINBOW SHOCKWAVES", "Open palm", 0),
-        new Entry("CLAP", "press hands together or fold them", "SHOCKWAVE + SHAKE", "-", 0),
-        new Entry("FIST", "closed fist, thumb tucked", "FLAMES", "Fist", 1),
-        new Entry("I LOVE YOU", "thumb + index + pinky", "HEART RAIN", "I love you", 1),
-        new Entry("POINTING", "index finger only", "TRAIL OF HEARTS", "Pointing", 1),
-        new Entry("OK SIGN", "thumb + index circle, rest up", "STARBURST", "OK sign", 1),
-        new Entry("FINGER GUN", "index + thumb out, look where to shoot", "LASER FROM EYES TO YOUR GAZE", "Finger gun", 2),
-        new Entry("HOLD AN OBJECT", "bottle, cup, bat, umbrella ...", "LIGHTSABER", "@saber", 2),
-        new Entry("POINT", "index finger out", "WRITE (INK STAYS)", "Pointing", 3),
-        new Entry("TWO FINGERS", "index + middle up", "ERASER", "Peace", 3),
-        new Entry("THUMBS UP", "fist, thumb up", "NEXT INK COLOR", "Thumbs up", 3),
-        new Entry("BOTH PALMS", "both hands open, hold 3 s", "CLEAR EVERYTHING", "Open palm", 3)};
+        new Entry("OK SIGN", "thumb + index circle, rest up", "STARBURST", "OK sign", 0),
+        new Entry("FIST", "closed fist, thumb tucked", "FLAMING FISTS", "Fist", 1),
+        new Entry("FINGER GUN", "index + thumb out, aim with the finger", "LASER FROM THE FINGER", "Finger gun", 1),
+        new Entry("HAND ON HEAD", "press a hand against head or eyes", "LASER EYES", "-", 1),
+        new Entry("CLAP", "press hands together or fold them", "HULK SMASH", "-", 1),
+        new Entry("POINT", "index finger out", "WRITE (INK STAYS)", "Pointing", 2),
+        new Entry("TWO FINGERS", "index + middle up", "ERASER", "Peace", 2),
+        new Entry("THUMBS UP", "fist, thumb up", "NEXT INK COLOR", "Thumbs up", 2),
+        new Entry("BOTH PALMS", "both hands open, hold 3 s", "CLEAR EVERYTHING", "Open palm", 2)};
 
     private static final Entry[] FACE_GUIDE = {
         new Entry("BIG SMILE", "hold a wide smile", "SPARKLE HALO + HEARTS", "-", -1),
@@ -468,7 +456,7 @@ public final class Hud {
         panel(g, px, py, pw, ph, "GESTURE GUIDE", Theme.AMBER);
         g.setFont(Theme.label(12.5 * s));
         g.setColor(Theme.MUTED);
-        String close = "[7] OR [G] TO CLOSE";
+        String close = "[6] OR [G] TO CLOSE";
         g.drawString(close, (float) (px + pw - 14 * s - g.getFontMetrics().stringWidth(close)), (float) (py + 23 * s));
 
         double pad = 16 * s, colW = (pw - 3 * pad) / 2;
@@ -479,7 +467,7 @@ public final class Hud {
         double x = px + pad, y = py + 44 * s;
         g.setFont(Theme.label(12.5 * s));
         g.setColor(Theme.CYAN);
-        g.drawString("HAND GESTURES  /  ONE GROUP AT A TIME  /  KEYS 1-4", (float) x, (float) (y + 4 * s));
+        g.drawString("HAND GESTURES  /  ONE GROUP AT A TIME  /  KEYS 1-3", (float) x, (float) (y + 4 * s));
         double ry = y + 16 * s;
         int lastGroup = -1;
         for (Entry e : HAND_GUIDE) {
@@ -492,8 +480,7 @@ public final class Hud {
                 g.drawString("[" + (e.group() + 1) + "]  " + GROUPS[e.group()] + (activeGroup ? "   ACTIVE" : ""), (float) x, (float) (ry + 10 * s));
                 ry += 14 * s;
             }
-            boolean live = activeGroup && info.handsOn() && (containsWord(info.gesture(), e.match())
-                || (e.match().equals("@saber") && info.saberActive()));
+            boolean live = activeGroup && info.handsOn() && containsWord(info.gesture(), e.match());
             row(g, e, x, ry, colW, rh, GROUP_COLOR[e.group()], live, activeGroup ? 1f : 0.62f);
             ry += rh;
         }
@@ -502,7 +489,7 @@ public final class Hud {
         double fx = px + 2 * pad + colW, fy = py + 44 * s;
         g.setFont(Theme.label(12.5 * s));
         g.setColor(new Color(180, 140, 255));
-        g.drawString("FACE  /  KEY 5  /  PAUSED IN HERO", (float) fx, (float) (fy + 4 * s));
+        g.drawString("FACE  /  KEY 4  /  PAUSED IN HERO", (float) fx, (float) (fy + 4 * s));
         double fry = fy + 18 * s, frh = Math.min(34 * s, rh);
         for (Entry e : FACE_GUIDE) {
             row(g, e, fx, fry, colW, frh, new Color(180, 140, 255), false, info.faceOn() ? 1f : 0.45f);
@@ -513,8 +500,8 @@ public final class Hud {
         g.setFont(Theme.label(12.5 * s));
         g.setColor(Theme.PRIMARY);
         g.drawString("CONTROLS", (float) fx, (float) cy);
-        String[][] keys = {{"1 2 3 4", "choose the gesture group (again = hands off)"}, {"5 6 7", "face effects / overlay / this guide"},
-            {"P", "how many people (1-3): better face + hand tracking"}, {"V", "virtual camera for Teams / Zoom / OBS"}, {"C", "calibrate gaze (look at the centre)"}, {"D", "dense face-mesh dots"}, {"H", "hide the dashboard"}, {"M", "calm mode"}, {"ESC", "quit"}};
+        String[][] keys = {{"1 2 3", "choose the gesture group (again = hands off)"}, {"4 5 6", "face effects / overlay / this guide"},
+            {"P", "most people tracked at once (1-3, default 3)"}, {"V", "virtual camera for Teams / Zoom / OBS"}, {"C", "calibrate gaze (look at the centre)"}, {"D", "dense face-mesh dots"}, {"H", "hide the dashboard"}, {"M", "calm mode"}, {"ESC", "quit"}};
         g.setFont(Theme.font(13 * s));
         double ky = cy;
         for (String[] k : keys) {
@@ -527,7 +514,7 @@ public final class Hud {
         }
         g.setFont(Theme.font(12 * s));
         g.setColor(Theme.alpha(Theme.MUTED, 0.9));
-        String[] why = {"WHY GROUPS: hand shapes that differ only by the thumb", "(fist / thumbs up, rock / love, point / gun) live in", "different groups, so they are never mixed up."};
+        String[] why = {"WHY GROUPS: look-alike hand shapes (fist / thumbs up,", "point / gun) are told apart by the group, so they", "are never mixed up. In HERO the finger gun fires."};
         for (int i = 0; i < why.length; i++) g.drawString(why[i], (float) fx, (float) (py + ph - 40 * s + i * 14 * s));
     }
 
@@ -628,7 +615,7 @@ public final class Hud {
 
     private void hints(Graphics2D g, double cx, double y) {
         g.setFont(Theme.font(12 * s));
-        String t = "[1-4] GROUP  [5] FACE  [6] OVERLAY  [7] GUIDE  [P] PEOPLE  [V] VCAM  [D] MESH DOTS  [H] HUD  [C] CALIBRATE  [M] CALM  [ESC] QUIT";
+        String t = "[1-3] GROUP  [4] FACE  [5] OVERLAY  [6] GUIDE  [P] PEOPLE  [V] VCAM  [D] MESH DOTS  [H] HUD  [C] CALIBRATE  [M] CALM  [ESC] QUIT";
         double tw = g.getFontMetrics().stringWidth(t);
         g.setColor(new Color(13, 17, 23, 190));
         g.fill(new RoundRectangle2D.Double(cx - tw / 2 - 10 * s, y - 15 * s, tw + 20 * s, 21 * s, 8 * s, 8 * s));

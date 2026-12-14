@@ -39,11 +39,6 @@
       <version>${openblas.version}</version>
       <classifier>${javacpp.platform}</classifier>
     </dependency>
-    <dependency> <!-- optional GPU path for the object detector (ONNX Runtime built with DirectML); see tools/setup-gpu.ps1 -->
-      <groupId>io.github.eduramiba</groupId>
-      <artifactId>onnxruntime-directml</artifactId>
-      <version>1.26.0</version>
-    </dependency>
   </dependencies>
 
   <build>

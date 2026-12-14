@@ -7,17 +7,15 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Groups of hand gestures. Only the selected group is recognised, so shapes that differ only slightly (differing only
- * by the thumb: fist / thumbs-up, rock-on / I-love-you, pointing / finger gun) never compete: each look-alike pair is
- * split across groups, and a sloppy thumb is snapped to the look-alike that the group does allow.
+ * Groups of hand gestures. Only the selected group is recognised, so shapes that look alike never compete across groups,
+ * and a sloppy thumb is snapped to the look-alike that the group does allow (a finger gun counts as pointing in HAPPY and
+ * DRAW, a thumbs up as a fist in HERO).
  */
 public enum GestureMode {
-    CHEER("CHEER", "THUMBS UP  /  PEACE  /  ROCK ON  /  OPEN PALM  /  CLAP",
-        EnumSet.of(THUMBS_UP, PEACE, ROCK, OPEN_PALM), Map.of(LOVE, ROCK)),
-    MAGIC("MAGIC", "FIST  /  I LOVE YOU  /  POINTING  /  OK SIGN",
-        EnumSet.of(FIST, LOVE, POINT, OK_SIGN), Map.of(THUMBS_UP, FIST, ROCK, LOVE, FINGER_GUN, POINT)),
-    HERO("HERO", "FINGER GUN = LASER EYES  /  HOLD AN OBJECT = LIGHTSABER",
-        EnumSet.of(FINGER_GUN), Map.of(POINT, FINGER_GUN)),
+    HAPPY("HAPPY", "POINT = HEARTS  /  I LOVE YOU = HEART RAIN  /  OPEN PALM = RAINBOW  /  THUMBS UP  /  PEACE  /  ROCK ON  /  OK",
+        EnumSet.of(THUMBS_UP, PEACE, ROCK, LOVE, POINT, OPEN_PALM, OK_SIGN), Map.of(FINGER_GUN, POINT)),
+    HERO("HERO", "FIST = FLAMES  /  FINGER GUN = LASER  /  HAND ON HEAD = LASER EYES  /  CLAP = SMASH",
+        EnumSet.of(FIST, FINGER_GUN), Map.of(THUMBS_UP, FIST)),
     DRAW("DRAW", "POINT = WRITE  /  2 FINGERS = ERASE  /  THUMB UP = NEW COLOR  /  BOTH PALMS 3 S = CLEAR",
         EnumSet.of(POINT, PEACE, THUMBS_UP, OPEN_PALM), Map.of(FINGER_GUN, POINT));
 

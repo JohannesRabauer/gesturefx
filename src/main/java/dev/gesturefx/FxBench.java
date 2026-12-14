@@ -6,7 +6,6 @@ import static dev.gesturefx.tracking.MeshIdx.*;
 import dev.gesturefx.analysis.FaceAnalyzer;
 import dev.gesturefx.fx.EffectManager;
 import dev.gesturefx.gesture.Gesture;
-import dev.gesturefx.gesture.SaberTracker;
 import dev.gesturefx.tracking.Face;
 import dev.gesturefx.tracking.Hand;
 import java.awt.Color;
@@ -104,11 +103,21 @@ public final class FxBench {
         };
     }
 
-    static Scene saber() {
+    /** A finger-gun beam, swinging slowly. */
+    static Scene shot() {
         return (fx, w, h, i, t, dt) -> {
-            double ang = -1.9 + Math.sin(t * 3.0) * 0.9;
-            double s = h * 0.16;
-            fx.updateSaber(new SaberTracker.State(true, w * 0.35, h * 0.85, Math.cos(ang), Math.sin(ang), s, null, h * 0.4), dt);
+            double a = -0.5 - 0.3 * Math.sin(t * 2);
+            fx.gunLaser(0, true, w * 0.3, h * 0.6, Math.cos(a), Math.sin(a), dt, w, h);
+            fx.step(dt);
+        };
+    }
+
+    /** The rainbow palm next to a confetti burst it should wipe. */
+    static Scene rainbow() {
+        return (fx, w, h, i, t, dt) -> {
+            double s = h * 0.14;
+            fx.hand(1, dt, w, h, Gesture.THUMBS_UP, hand(w * 0.8, h * 0.6, s), i == 0, t);
+            fx.hand(0, dt, w, h, Gesture.OPEN_PALM, hand(w * 0.3, h * 0.62, s), i == 0, t);
             fx.step(dt);
         };
     }
@@ -118,8 +127,8 @@ public final class FxBench {
         return (fx, w, h, i, t, dt) -> {
             if (i % tickEvery == 0) {
                 double a = t * 2.6;
-                fx.inkDraw(0, w * 0.35 + Math.cos(a) * w * 0.2, h * 0.5 + Math.sin(a * 1.3) * h * 0.28, w, h);
-                if (t < 2.5) fx.inkDraw(1, w * 0.7 + Math.cos(a * 0.8) * w * 0.12, h * 0.5 + Math.sin(a) * h * 0.2, w, h);
+                fx.inkDraw(0, w * 0.35 + Math.cos(a) * w * 0.2, h * 0.5 + Math.sin(a * 1.3) * h * 0.28, 1, w, h);
+                if (t < 2.5) fx.inkDraw(1, w * 0.7 + Math.cos(a * 0.8) * w * 0.12, h * 0.5 + Math.sin(a) * h * 0.2, 1, w, h);
                 else fx.inkLift(1); // second stroke is finished (cached layer), first is still live
             }
             fx.step(dt);
@@ -142,9 +151,9 @@ public final class FxBench {
         };
     }
 
-    static Scene clap() {
+    static Scene smash() {
         return (fx, w, h, i, t, dt) -> {
-            if (i == 0) fx.clap(w * 0.5, h * 0.5, w, h);
+            if (i == 0) fx.smash(w * 0.5, h * 0.5, w, h);
             fx.step(dt);
         };
     }
@@ -152,7 +161,7 @@ public final class FxBench {
     static final Gesture[] HAND_G = {Gesture.THUMBS_UP, Gesture.PEACE, Gesture.OPEN_PALM, Gesture.ROCK, Gesture.POINT,
         Gesture.FIST, Gesture.OK_SIGN, Gesture.LOVE};
 
-    /** Everything at once: 3 people, 2 hands running all 8 gestures, saber, both inks, clap burst every 2 s. */
+    /** Everything at once: 3 people, 2 hands running all 8 gestures, both inks, smash every 2 s. */
     static Scene worst() {
         return (fx, w, h, i, t, dt) -> {
             try {
@@ -165,14 +174,12 @@ public final class FxBench {
                     fx.updateFace(f, analyzer(true, true), List.of(), dt, w, h);
                     fx.updateLaser(p, true, f, new boolean[] {true, true}, w * (0.9 - 0.4 * p), h * 0.6, dt, w, h);
                 }
-                double ang = -1.9 + Math.sin(t * 3.0) * 0.9;
-                fx.updateSaber(new SaberTracker.State(true, w * 0.5, h * 0.9, Math.cos(ang), Math.sin(ang), h * 0.16, null, h * 0.4), dt);
                 if (i % 3 == 0) {
                     double a = t * 2.6;
-                    fx.inkDraw(0, w * 0.35 + Math.cos(a) * w * 0.2, h * 0.5 + Math.sin(a * 1.3) * h * 0.28, w, h);
-                    fx.inkDraw(1, w * 0.7 + Math.cos(a * 0.8) * w * 0.12, h * 0.5 + Math.sin(a) * h * 0.2, w, h);
+                    fx.inkDraw(0, w * 0.35 + Math.cos(a) * w * 0.2, h * 0.5 + Math.sin(a * 1.3) * h * 0.28, 1, w, h);
+                    fx.inkDraw(1, w * 0.7 + Math.cos(a * 0.8) * w * 0.12, h * 0.5 + Math.sin(a) * h * 0.2, 1, w, h);
                 }
-                if (i % 60 == 30) fx.clap(w * 0.5, h * 0.5, w, h);
+                if (i % 60 == 30) fx.smash(w * 0.5, h * 0.5, w, h);
                 fx.step(dt);
             } catch (Exception e) { throw new RuntimeException(e); }
         };
@@ -244,9 +251,9 @@ public final class FxBench {
             return;
         }
         if (mode.equals("parts")) {
-            String[] nm = {"confetti", "fire", "fireworks", "sparkles", "shockwave", "hearts", "laser x1", "saber", "ink x2", "faceEv+halo+breath", "clap"};
+            String[] nm = {"confetti", "fire", "fireworks", "sparkles", "shockwave", "hearts", "laser x1", "gun shot", "ink x2", "faceEv+halo+breath", "smash"};
             Scene[] sc = {gesture(Gesture.THUMBS_UP), gesture(Gesture.FIST), gesture(Gesture.ROCK), gesture(Gesture.PEACE), gesture(Gesture.OPEN_PALM),
-                gesture(Gesture.LOVE), laser(), saber(), ink(3), faceEvents(), clap()};
+                gesture(Gesture.LOVE), laser(), shot(), ink(3), faceEvents(), smash()};
             for (int k = 0; k < nm.length; k++) {
                 double best = 1e9, bs = 0;
                 for (int rep = 0; rep < 4; rep++) {
@@ -285,9 +292,9 @@ public final class FxBench {
             }
             sheet(dir + "/sheet_hands.png", 2, n1, s1, t1, 800, 450);
             sheet(dir + "/sheet_other.png", 2,
-                new String[] {"LASER", "SABER", "INK 10Hz", "FACE EVENTS", "CLAP", "INK 30Hz"},
-                new Scene[] {laser(), saber(), ink(3), faceEvents(), clap(), ink(1)},
-                new double[] {0.8, 1.0, 3.0, 0.6, 0.35, 3.0}, 800, 450);
+                new String[] {"LASER EYES", "GUN SHOTS", "INK 10Hz", "FACE EVENTS", "HULK SMASH", "RAINBOW PALM"},
+                new Scene[] {laser(), shot(), ink(3), faceEvents(), smash(), rainbow()},
+                new double[] {0.8, 0.8, 3.0, 0.6, 0.22, 1.0}, 800, 450);
         } else if (mode.equals("fps")) { // same scene at 15/30/60 fps: should look alike
             for (int fps : new int[] {15, 30, 60}) {
                 for (String nm : new String[] {"fire", "fireworks", "confetti"}) {
