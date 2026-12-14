@@ -24,7 +24,6 @@ import org.bytedeco.opencv.opencv_core.Scalar;
  */
 public final class SelfTest {
     public static void main(String[] args) {
-        GestureRecognizer rules = new GestureRecognizer();
         String outDir = System.getProperty("gesturefx.out");
         try (HandTracker hands = new HandTracker(Path.of(args[0]), 2);
              FaceTracker faces = new FaceTracker(Path.of(args[0]))) {
@@ -48,7 +47,7 @@ public final class SelfTest {
                 double msFace = (System.nanoTime() - t0) / 1e6;
                 System.out.printf("%s: %dx%d  hands=%d (%.0f ms)  face=%s (%.0f ms)%n", args[i], img.cols(), img.rows(),
                     hs.size(), msHands, f != null, msFace);
-                for (Hand h : hs) System.out.printf("  hand %.2f %s%n", h.score, rules.classify(h));
+                for (Hand h : hs) System.out.printf("  hand %.2f %s%n", h.score, new GestureRecognizer().classify(h));
                 if (f != null) {
                     StringBuilder sb = new StringBuilder("  emotion:");
                     for (int e = 0; e < 7; e++) sb.append(String.format(" %s=%.2f", Face.EMOTIONS[e], f.emotion[e]));

@@ -30,7 +30,6 @@ public final class EffectsPreview {
         m.data().get(((DataBufferByte) img.getRaster().getDataBuffer()).getData());
         Path models = Path.of(a[0]);
         EffectManager fx = new EffectManager();
-        GestureRecognizer rules = new GestureRecognizer();
         try (HandTracker ht = new HandTracker(models, 2); FaceTracker ft = new FaceTracker(models);
              ObjectDetector od = new ObjectDetector(models)) {
             List<Hand> hands = ht.detect(m);
@@ -38,7 +37,7 @@ public final class EffectsPreview {
             long t0 = System.nanoTime();
             List<ObjectDetector.Det> dets = od.detect(m);
             System.out.printf("hands=%d face=%s objects=%d (%.0f ms)%n", hands.size(), face != null, dets.size(), (System.nanoTime() - t0) / 1e6);
-            for (Hand h : hands) System.out.printf("  hand gesture=%s size=%.0f%n", rules.classify(h), h.size());
+            for (Hand h : hands) System.out.printf("  hand gesture=%s size=%.0f%n", new GestureRecognizer().classify(h), h.size());
             for (ObjectDetector.Det d : dets) System.out.printf("  object %s %.2f box=(%.0f,%.0f,%.0f,%.0f)%n", d.label(), d.score(), d.x1(), d.y1(), d.x2(), d.y2());
 
             SaberTracker st = new SaberTracker();

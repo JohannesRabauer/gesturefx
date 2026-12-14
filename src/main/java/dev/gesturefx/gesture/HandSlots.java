@@ -27,6 +27,8 @@ public final class HandSlots {
         private final OneEuroFilter.Bank fz = new OneEuroFilter.Bank(21, Smoothing.HAND_MIN_CUTOFF, Smoothing.HAND_BETA, Smoothing.D_CUTOFF);
         private double scale;
 
+        public final GestureRecognizer recognizer = new GestureRecognizer();
+
         public Gesture active() { return stab.active(); }
     }
 
@@ -36,7 +38,7 @@ public final class HandSlots {
 
     /** Slots in use (2 per person). Extra slots stay empty. */
     public void setCapacity(int n) { capacity = Math.max(1, Math.min(N, n)); }
-    private final GestureRecognizer recognizer = new GestureRecognizer();
+    
     private List<Hand> smoothed = List.of();
 
     /** This frame's hands in input order: smoothed copies for hands in a slot, the raw hand otherwise. */
@@ -88,7 +90,9 @@ public final class HandSlots {
             smoothed.add(sm);
         }
         for (Slot s : slots) {
-            Gesture r = s.hand == null ? Gesture.NONE : recognizer.classify(s.hand);
+            Gesture r = Gesture.NONE;
+            if (s.hand != null) r = s.recognizer.classify(s.hand);
+            else s.recognizer.reset();
             s.raw = mode == null ? r : mode.filter(r);
             s.stab.update(s.raw, dt);
         }
