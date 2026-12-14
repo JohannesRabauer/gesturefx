@@ -11,7 +11,7 @@
   <name>GestureFX</name>
 
   <properties>
-    <maven.compiler.release>17</maven.compiler.release>
+    <maven.compiler.release>25</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <javacpp.version>1.5.14</javacpp.version>
     <opencv.version>4.14.0-${javacpp.version}</opencv.version>
@@ -38,6 +38,11 @@
       <artifactId>openblas</artifactId>
       <version>${openblas.version}</version>
       <classifier>${javacpp.platform}</classifier>
+    </dependency>
+    <dependency> <!-- optional GPU path for the object detector (ONNX Runtime built with DirectML); see tools/setup-gpu.ps1 -->
+      <groupId>io.github.eduramiba</groupId>
+      <artifactId>onnxruntime-directml</artifactId>
+      <version>1.26.0</version>
     </dependency>
   </dependencies>
 

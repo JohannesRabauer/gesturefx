@@ -1,7 +1,7 @@
 # GestureFX
 
 Live webcam + gesture / face / object driven effects and a real-time analytics HUD.
-Java 17+, fully local (ONNX models via OpenCV DNN, CPU), no cloud, no generative AI.
+Java 25, fully local (ONNX models via OpenCV DNN on the CPU; the object detector can optionally use the GPU), no cloud, no generative AI.
 
 ```
 webcam -> hands (palm + 21 landmarks) | face (YuNet -> 478-pt mesh + irises -> emotion net) | objects (YOLOX)
@@ -13,6 +13,15 @@ webcam -> hands (palm + 21 landmarks) | face (YuNet -> 478-pt mesh + irises -> e
 mvn exec:java                      # camera 0
 mvn exec:java -Dexec.args="1"      # camera 1
 ```
+
+## Optional: GPU for the object detector (lightsaber)
+The object detector is the slowest part (about 300 ms per run on the CPU). `powershell tools/setup-gpu.ps1` downloads
+ONNX Runtime with DirectML, Microsoft's `DirectML.dll` and a float32 YOLOX model into `gpu/` (about 240 MB, git-ignored,
+checksum / signature checked). On the next start the detector runs on the fastest DirectX 12 GPU (about 30 ms here,
+RTX 3060 Laptop) and the console prints `[gpu] object detector on DirectML adapter N`. Without `gpu/`, or after any GPU
+error, it falls back to the CPU. `-Dgesturefx.gpu=false` forces the CPU, `-Dgesturefx.gpuDevice=N` picks an adapter.
+`ObjCheck` (`mvn exec:java -Dexec.mainClass=dev.gesturefx.ObjCheck -Dexec.args="models photo.jpg"`) times and prints detections.
+The face and hand nets stay on the CPU: they take 2-15 ms there and gained little on the GPU in a first test.
 
 ## Gesture groups
 Only the selected group is recognised, which keeps recognition clean. Hand shapes that differ only by the thumb

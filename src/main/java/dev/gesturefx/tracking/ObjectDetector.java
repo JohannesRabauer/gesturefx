@@ -22,7 +22,7 @@ import org.bytedeco.opencv.opencv_core.Size;
 import org.bytedeco.opencv.opencv_dnn.Net;
 
 /**
- * Local COCO object detector (YOLOX-S, int8 ONNX, OpenCV DNN), restricted to things you can hold in a hand:
+ * Local COCO object detector (YOLOX-S: int8 ONNX on OpenCV DNN, or float32 on ONNX Runtime + DirectML when {@code gpu/} is set up), restricted to things you can hold in a hand:
  * bottles, cups, bats, umbrellas, phones, remotes ... Used to decide whether a grip is holding something.
  */
 public final class ObjectDetector implements AutoCloseable {
@@ -46,11 +46,15 @@ public final class ObjectDetector implements AutoCloseable {
     private static final int ANCHORS = 8400;
     private static final float SCORE_THRESHOLD = Float.parseFloat(System.getProperty("gesturefx.objScore", "0.15"));
 
-    private final Net net;
+    private final Net net;       // CPU path: int8 model on OpenCV DNN
+    private OrtYolo gpu;          // optional GPU path (float32 model, DirectML); null = use the CPU
+    private final float[] raw = new float[3 * SIZE * SIZE];
+    private final java.nio.FloatBuffer gpuOut = java.nio.FloatBuffer.allocate(ANCHORS * 85);
     private final float[] gx = new float[ANCHORS], gy = new float[ANCHORS], gs = new float[ANCHORS];
 
     public ObjectDetector(Path modelDir) {
         net = readNetFromONNX(modelDir.resolve("object_detection_yolox_2022nov_int8.onnx").toString());
+        gpu = OrtYolo.tryCreate(modelDir, SIZE);
         int i = 0;
         for (int stride : new int[] {8, 16, 32}) {
             int n = SIZE / stride;
@@ -74,12 +78,29 @@ public final class ObjectDetector implements AutoCloseable {
             resized.copyTo(new Mat(padded, new Rect(0, 0, nw, nh))); // letterbox: image at top-left, grey padding
             Mat rgb = new Mat();
             cvtColor(padded, rgb, COLOR_BGR2RGB);
-            net.setInput(blobFromImage(rgb)); // NCHW float32, raw 0..255 as the model expects
-            MatVector outs = new MatVector();
-            net.forward(outs, net.getUnconnectedOutLayersNames());
-            Mat o = outs.get(0);
-            float[] out = new float[(int) o.total() * o.channels()];
-            new FloatPointer(o.data()).get(out);
+            Mat blob = blobFromImage(rgb); // NCHW float32, raw 0..255 as the model expects
+            float[] out = null;
+            if (gpu != null) {
+                try {
+                    new FloatPointer(blob.data()).get(raw);
+                    gpu.run(raw, gpuOut);
+                    out = new float[ANCHORS * 85];
+                    gpuOut.get(out);
+                } catch (Throwable t) { // GPU hiccup (driver reset ...): fall back to the CPU for good
+                    System.out.println("[gpu] disabled after an error: " + t.getMessage());
+                    gpu.close();
+                    gpu = null;
+                    out = null;
+                }
+            }
+            if (out == null) {
+                net.setInput(blob);
+                MatVector outs = new MatVector();
+                net.forward(outs, net.getUnconnectedOutLayersNames());
+                Mat o = outs.get(0);
+                out = new float[(int) o.total() * o.channels()];
+                new FloatPointer(o.data()).get(out);
+            }
             if (out.length < ANCHORS * 85) return List.of();
 
             List<Det> cands = new ArrayList<>();
@@ -119,8 +140,12 @@ public final class ObjectDetector implements AutoCloseable {
         return ua <= 0 ? 0 : inter / ua;
     }
 
+    /** "DirectML GPU n" or "CPU", for the status line. */
+    public String backend() { return gpu != null ? "GPU " + gpu.device() : "CPU"; }
+
     @Override
     public void close() {
+        if (gpu != null) gpu.close();
         net.close();
     }
 }
