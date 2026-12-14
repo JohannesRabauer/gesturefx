@@ -440,7 +440,7 @@ public final class Hud {
         new Entry("I LOVE YOU", "thumb + index + pinky", "HEART RAIN", "I love you", 1),
         new Entry("POINTING", "index finger only", "TRAIL OF HEARTS", "Pointing", 1),
         new Entry("OK SIGN", "thumb + index circle, rest up", "STARBURST", "OK sign", 1),
-        new Entry("FINGER GUN", "index + thumb out, aim with it", "LASER FROM OPEN EYES", "Finger gun", 2),
+        new Entry("FINGER GUN", "index + thumb out, look where to shoot", "LASER FROM EYES TO YOUR GAZE", "Finger gun", 2),
         new Entry("HOLD AN OBJECT", "bottle, cup, bat, umbrella ...", "LIGHTSABER", "@saber", 2),
         new Entry("POINT", "index finger out", "WRITE (INK STAYS)", "Pointing", 3),
         new Entry("TWO FINGERS", "index + middle up", "ERASER", "Peace", 3),

@@ -80,40 +80,14 @@ public final class App {
     // ---- laser aim: the finger gun points where the beams go. Heavily smoothed; never uses the (noisy) gaze.
     private final double[] aimXs = {Double.NaN, Double.NaN, Double.NaN}, aimYs = new double[3];
 
-    private double[] laserAim(int p, Hand gun, Face pf, double dt, int w, int h) {
+    /** Laser target = where the person looks (the gaze point of the attention panel), lightly smoothed. */
+    private double[] laserAim(int p, Snapshot sn, double dt, int w, int h) {
         if (Double.isNaN(aimXs[p])) { aimXs[p] = w / 2.0; aimYs[p] = h * 0.4; }
-        if (gun != null) {
-            double ox = gun.x[Hand.INDEX_TIP], oy = gun.y[Hand.INDEX_TIP];
-            // finger direction from two joint pairs; averaging halves the landmark jitter
-            double dx = (gun.x[Hand.INDEX_TIP] - gun.x[Hand.INDEX_MCP]) + (gun.x[Hand.INDEX_DIP] - gun.x[Hand.INDEX_MCP]) * 1.0;
-            double dy = (gun.y[Hand.INDEX_TIP] - gun.y[Hand.INDEX_MCP]) + (gun.y[Hand.INDEX_DIP] - gun.y[Hand.INDEX_MCP]) * 1.0;
-            double len = Math.hypot(dx, dy);
-            // pointing across the image: use the finger direction. Pointing at the camera/screen the 2D finger is
-            // foreshortened and its direction is noise, so aim along the sight line from the eyes through the fingertip.
-            boolean sight = len <= 1.0 * gun.size() && pf != null && pf.hasMesh;
-            if (sight) {
-                double ex = (pf.x[dev.gesturefx.tracking.MeshIdx.IRIS_R] + pf.x[dev.gesturefx.tracking.MeshIdx.IRIS_L]) / 2, ey = (pf.y[dev.gesturefx.tracking.MeshIdx.IRIS_R] + pf.y[dev.gesturefx.tracking.MeshIdx.IRIS_L]) / 2;
-                dx = ox - ex;
-                dy = oy - ey;
-                len = Math.hypot(dx, dy);
-            }
-            if (sight ? len > 20 : len > 0.7 * gun.size()) {
-                dx /= len;
-                dy /= len;
-                double dist = 0.4 * Math.hypot(w, h), k = 1;
-                double tx = ox + dx * dist, ty = oy + dy * dist;
-                if (tx < 0) k = Math.min(k, ox / (ox - tx));
-                if (tx > w) k = Math.min(k, (w - ox) / (tx - ox));
-                if (ty < 0) k = Math.min(k, oy / (oy - ty));
-                if (ty > h) k = Math.min(k, (h - oy) / (ty - oy));
-                tx = ox + (tx - ox) * k;
-                ty = oy + (ty - oy) * k;
-                if (Math.hypot(tx - aimXs[p], ty - aimYs[p]) > 6) { // dead zone: ignore tiny wobbles
-                    double a = 1 - Math.exp(-dt / 0.16);
-                    aimXs[p] += (tx - aimXs[p]) * a;
-                    aimYs[p] += (ty - aimYs[p]) * a;
-                }
-            }
+        if (sn != null && sn.present()) {
+            double tx = sn.gazeX() * w, ty = sn.gazeY() * h;
+            double a = 1 - Math.exp(-dt / 0.06);
+            aimXs[p] += (tx - aimXs[p]) * a;
+            aimYs[p] += (ty - aimYs[p]) * a;
         }
         return new double[] {aimXs[p], aimYs[p]};
     }
@@ -574,7 +548,7 @@ public final class App {
                         for (int i = 0; i < People.MAX; i++) fx.updateFace(crowd.persons[i].face, crowd.persons[i].analyzer, eventsOf[i], dt, w, h);
                     }
 
-                    // laser eyes: each finger gun belongs to the nearest person; aimed along the finger, fired only from open eyes
+                    // laser eyes: each finger gun belongs to the nearest person; aimed at the gaze point, fired only from open eyes
                     Hand[] gunOf = new Hand[People.MAX];
                     if (md == GestureMode.HERO) {
                         for (HandSlots.Slot sl : handSlots.slots) {
@@ -595,7 +569,7 @@ public final class App {
                         People.Person pr = crowd.persons[i];
                         boolean want = hands_on && gunOf[i] != null;
                         laserWanted |= want;
-                        double[] aim = laserAim(i, gunOf[i], pr.face, dt, w, h);
+                        double[] aim = laserAim(i, pr.analyzer.snapshot(t), dt, w, h);
                         fx.updateLaser(i, want, pr.face, new boolean[] {pr.analyzer.rightEyeOpen(), pr.analyzer.leftEyeOpen()}, aim[0], aim[1], dt, w, h);
                     }
                     fx.step(dt);
