@@ -1,0 +1,67 @@
+# GestureFX
+
+Live webcam + gesture / face / object driven effects and a real-time analytics HUD.
+Java 17+, fully local (ONNX models via OpenCV DNN, CPU), no cloud, no generative AI.
+
+```
+webcam -> hands (palm + 21 landmarks) | face (YuNet -> 478-pt mesh + irises -> emotion net) | objects (YOLOX)
+       -> geometric rules + smoothing -> effects (particles, ink, laser, saber) + HUD
+```
+
+## Run
+```
+mvn exec:java                      # camera 0
+mvn exec:java -Dexec.args="1"      # camera 1
+```
+
+## Gesture groups
+Only the selected group is recognised, which keeps recognition clean. Hand shapes that differ only by the thumb
+(fist / thumbs up, rock on / I love you, pointing / finger gun) are split across groups, and a sloppy thumb is snapped
+to the look-alike the group allows.
+
+| Key | Group | Gestures |
+|---|---|---|
+| `1` | **CHEER** | thumbs up (confetti), peace (stars), rock on (fireworks), open palm (shockwaves), clap |
+| `2` | **MAGIC** | fist (fire), I love you (heart rain), pointing (hearts), OK sign (starburst) |
+| `3` | **HERO** | finger gun = laser eyes (aim with the finger, each eye fires only while open); hold an object = lightsaber |
+| `4` | **DRAW** | point = write, two fingers = eraser, thumbs up = next ink colour, both open palms held 3 s = clear all |
+
+Drawings stay on screen until you erase or clear them. Each hand can write on its own.
+
+Press a group's key again to switch hand tracking off. Both hands gesture independently within a group.
+
+## Other controls
+| Key / button | Action |
+|---|---|
+| `5` / FACE | face effects and face events (paused in HERO; the dashboard keeps analysing the face) |
+| `6` / OVERLAY | hand skeleton, face outlines, brackets, object boxes drawn on the video |
+| `7` or `G` / GUIDE | the gesture guide (what every gesture does) |
+| `D` | dense mesh dots | `H` hide HUD | `C` calibrate gaze (look at screen centre) | `M` calm mode | `Esc` quit |
+
+## Virtual camera (Teams / Zoom / Meet / OBS)
+Press `V` to publish the video **with effects but without the tracking overlay** as a virtual webcam. Java cannot create
+a camera device, so frames are piped to `tools/vcam.py`, which uses pyvirtualcam and the OBS Virtual Camera.
+
+One-time setup (Windows): install [OBS Studio](https://obsproject.com) (provides the virtual camera driver) and run
+`pip install pyvirtualcam`. Then pick "OBS Virtual Camera" as the camera in your call app. The HUD chip `VCAM` shows
+`ON <device>`, `OFF`, or `ERROR <reason>`.
+
+Options: `-Dgesturefx.vcamMirror=true` mirrors the output (the preview in the window is already a mirror view, so
+written words read correctly to you and appear reversed to others unless you set this), `-Dgesturefx.python=py` picks
+another Python, `-Dgesturefx.vcamArgs=--dry-run` tests the pipe without any driver.
+
+## Face events
+Wink, big smile, mouth open (rainbow breath), eyebrows up, surprise, mood changes, looking away.
+
+## Lightsaber
+Hold a bottle, cup, bat, umbrella, phone ... in your hand: a local object detector sees it, and a blade ignites
+along the object's axis from its far end. It disappears when you let go.
+
+## Models (models/)
+MediaPipe palm + hand landmarks, YuNet, MediaPipe face mesh (Apache-2.0), MobileFaceNet expression, YOLOX-S int8
+(all from the OpenCV model zoo / Hugging Face). `-Dgesturefx.objScore=0.25` tunes object sensitivity.
+
+## Tools
+`SelfTest`, `HudPreview`, `EffectsPreview` render/inspect still photos without a camera.
+
+The models are third-party: check each one's license (OpenCV model zoo, MediaPipe, Hugging Face) before redistributing. The font is Share Tech Mono (OFL).
