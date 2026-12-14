@@ -2,6 +2,10 @@ package dev.gesturefx;
 
 import static org.bytedeco.opencv.global.opencv_core.flip;
 import static org.bytedeco.opencv.global.opencv_videoio.CAP_DSHOW;
+import static org.bytedeco.opencv.global.opencv_imgcodecs.imread;
+import static org.bytedeco.opencv.global.opencv_core.CV_8UC3;
+import static org.bytedeco.opencv.global.opencv_videoio.CAP_PROP_FPS;
+import static org.bytedeco.opencv.global.opencv_videoio.CAP_PROP_POS_FRAMES;
 import static org.bytedeco.opencv.global.opencv_videoio.CAP_PROP_FRAME_HEIGHT;
 import static org.bytedeco.opencv.global.opencv_videoio.CAP_PROP_FRAME_WIDTH;
 
@@ -53,6 +57,7 @@ import java.util.concurrent.Future;
 import javax.swing.JFrame;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
+import org.bytedeco.javacpp.BytePointer;
 import org.bytedeco.javacpp.PointerScope;
 import org.bytedeco.opencv.opencv_core.Mat;
 import org.bytedeco.opencv.opencv_videoio.VideoCapture;
@@ -229,6 +234,120 @@ public final class App {
 
     private static double smooth(double avg, double v) { return avg == 0 ? v : avg * 0.9 + v * 0.1; }
 
+    // ------------------------------------------------------------------ pipeline
+    // capture thread -> newest CamFrame; tracking thread -> newest TrackResult; logic thread (this loop) renders at a steady rate.
+
+    /** One mirrored camera frame; the pixel array is never modified after it is published. */
+    private record CamFrame(long seq, long nanos, byte[] bgr, int w, int h) {}
+
+    /** Raw detections for one camera frame. Lists are owned by the logic thread once read. */
+    private record TrackResult(long seq, long frameNanos, long doneNanos, List<Hand> hands, List<Face> faces, boolean handsOn,
+                               double msHand, double msFace) {}
+
+    private final java.util.concurrent.atomic.AtomicReference<CamFrame> camLatest = new java.util.concurrent.atomic.AtomicReference<>();
+    private final Object frameLock = new Object();
+    private volatile TrackResult trackLatest;
+    private volatile double msCam;
+    private final java.util.concurrent.atomic.AtomicLong capCount = new java.util.concurrent.atomic.AtomicLong(), trkCount = new java.util.concurrent.atomic.AtomicLong();
+    private static final double TARGET_FPS = Double.parseDouble(System.getProperty("gesturefx.fps", "30"));
+    private static final long TRACK_DELAY_MS = Long.getLong("gesturefx.trackDelayMs", 0); // test flag: make tracking artificially slow
+    private static final boolean STATS = Boolean.getBoolean("gesturefx.stats");
+    private static final double RUN_SECONDS = Double.parseDouble(System.getProperty("gesturefx.runSeconds", "0")); // test flag: quit after n seconds
+
+    private void captureLoop(VideoCapture cap, Mat still, double srcFps) {
+        long seq = 0, nextNs = System.nanoTime();
+        byte[] stillBytes = null;
+        int sw = 0, sh = 0;
+        if (still != null) {
+            Mat f = new Mat();
+            flip(still, f, 1);
+            sw = f.cols();
+            sh = f.rows();
+            stillBytes = new byte[(int) (f.total() * f.channels())];
+            f.data().get(stillBytes);
+            f.close();
+        }
+        while (running) {
+            try (PointerScope scope = new PointerScope()) {
+                byte[] data;
+                int w, h;
+                long t0 = System.nanoTime();
+                if (stillBytes != null) {
+                    data = stillBytes; // shared on purpose: nobody writes to a published frame
+                    w = sw;
+                    h = sh;
+                } else {
+                    Mat bgr = new Mat();
+                    if (!cap.read(bgr) || bgr.empty()) {
+                        if (srcFps > 0) { cap.set(CAP_PROP_POS_FRAMES, 0); continue; } // video file: loop
+                        continue;
+                    }
+                    flip(bgr, bgr, 1); // selfie view
+                    w = bgr.cols();
+                    h = bgr.rows();
+                    data = new byte[(int) (bgr.total() * bgr.channels())];
+                    bgr.data().get(data);
+                }
+                msCam = smooth(msCam, (System.nanoTime() - t0) / 1e6);
+                camLatest.set(new CamFrame(++seq, System.nanoTime(), data, w, h));
+                capCount.incrementAndGet();
+                synchronized (frameLock) { frameLock.notifyAll(); }
+            }
+            if (srcFps > 0) { // file sources are paced like a camera
+                nextNs += (long) (1e9 / srcFps);
+                long wait = nextNs - System.nanoTime();
+                if (wait > 0) java.util.concurrent.locks.LockSupport.parkNanos(wait); else if (wait < -500_000_000L) nextNs = System.nanoTime();
+            }
+        }
+    }
+
+    private void trackLoop(HandTracker handTracker, FaceTracker faceTracker, ObjectWatcher watcher) {
+        ExecutorService pool = Executors.newSingleThreadExecutor(r -> { Thread th = new Thread(r, "gesturefx-hands"); th.setDaemon(true); return th; });
+        long lastSeq = 0, n = 0;
+        int lastMax = 0;
+        try {
+            while (running) {
+                CamFrame cf = camLatest.get();
+                if (cf == null || cf.seq() == lastSeq) {
+                    synchronized (frameLock) {
+                        try { frameLock.wait(50); } catch (InterruptedException e) { return; }
+                    }
+                    continue;
+                }
+                lastSeq = cf.seq();
+                final GestureMode md = mode;
+                final int ppl = people;
+                final boolean handsOn = md != null, withEmotion = n++ % 2 == 0;
+                if (ppl != lastMax) { handTracker.setMaxHands(2 * ppl); lastMax = ppl; }
+                try (PointerScope scope = new PointerScope()) {
+                    Mat bgr = new Mat(cf.h(), cf.w(), CV_8UC3, new BytePointer(cf.bgr()));
+                    final long[] ns = new long[2];
+                    Future<List<Hand>> fh = handsOn ? pool.submit(() -> {
+                        long a = System.nanoTime();
+                        List<Hand> r = handTracker.detect(bgr);
+                        ns[0] = System.nanoTime() - a;
+                        return r;
+                    }) : null;
+                    long a = System.nanoTime();
+                    List<Face> faces = faceTracker.detectAll(bgr, withEmotion, ppl);
+                    ns[1] = System.nanoTime() - a;
+                    List<Hand> hands = fh == null ? List.of() : fh.get();
+                    if (md == GestureMode.HERO && watcher != null && !hands.isEmpty()) watcher.offer(bgr, hands);
+                    if (TRACK_DELAY_MS > 0) Thread.sleep(TRACK_DELAY_MS);
+                    trackLatest = new TrackResult(cf.seq(), cf.nanos(), System.nanoTime(), hands, faces, handsOn, ns[0] / 1e6, ns[1] / 1e6);
+                    trkCount.incrementAndGet();
+                } catch (InterruptedException e) {
+                    return;
+                } catch (ExecutionException | RuntimeException e) {
+                    e.printStackTrace();
+                    running = false;
+                }
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
     private void loop(int camera, Path modelDir, JPanel panel) {
         HandSlots handSlots = new HandSlots();
         ClapDetector clap = new ClapDetector();
@@ -237,23 +356,45 @@ public final class App {
         EventLog log = new EventLog(12);
         EffectManager fx = new EffectManager();
         SaberTracker saberTracker = new SaberTracker();
-        ExecutorService pool = Executors.newFixedThreadPool(2);
+        Thread capThread, trkThread;
+        String source = System.getProperty("gesturefx.source"); // image or video file instead of the camera (testing)
 
         try (HandTracker handTracker = new HandTracker(modelDir, 2);
              FaceTracker faceTracker = new FaceTracker(modelDir);
              ObjectWatcher watcher = ObjectWatcher.create(modelDir); // null if the model file is absent
-             VideoCapture cap = new VideoCapture(camera, CAP_DSHOW)) {
-            if (!cap.isOpened()) {
-                System.err.println("Cannot open camera " + camera);
-                running = false;
-                return;
+             VideoCapture cap = source != null && !isImage(source) ? new VideoCapture(source) : source != null ? null : new VideoCapture(camera, CAP_DSHOW)) {
+            Mat still = null;
+            double srcFps = 0;
+            if (source != null && isImage(source)) {
+                still = imread(source);
+                if (still == null || still.empty()) { System.err.println("Cannot read image " + source); running = false; return; }
+                srcFps = Double.parseDouble(System.getProperty("gesturefx.sourceFps", "30"));
+            } else {
+                if (!cap.isOpened()) {
+                    System.err.println("Cannot open " + (source != null ? source : "camera " + camera));
+                    running = false;
+                    return;
+                }
+                if (source != null) {
+                    srcFps = cap.get(CAP_PROP_FPS);
+                    if (srcFps < 1 || srcFps > 240) srcFps = 30;
+                } else {
+                    cap.set(CAP_PROP_FRAME_WIDTH, 1280);
+                    cap.set(CAP_PROP_FRAME_HEIGHT, 720);
+                }
             }
-            cap.set(CAP_PROP_FRAME_WIDTH, 1280);
-            cap.set(CAP_PROP_FRAME_HEIGHT, 720);
+            final Mat stillF = still;
+            final double srcFpsF = srcFps;
+            capThread = new Thread(() -> captureLoop(cap, stillF, srcFpsF), "gesturefx-capture");
+            trkThread = new Thread(() -> trackLoop(handTracker, faceTracker, watcher), "gesturefx-track");
+            capThread.start();
+            trkThread.start();
+            try { // the worker threads must be stopped before the resources above are closed
 
-            long t0 = System.nanoTime(), last = t0;
-            double fps = 0, latency = 0;
-            long frameNo = 0;
+            final long t0 = System.nanoTime();
+            long last = t0, nextTick = t0, statNs = t0, statShow = 0, statTrk = 0, statCap = 0, appliedSeq = 0, lastApply = t0;
+            final long period = (long) (1e9 / TARGET_FPS);
+            double fps = 0, latency = 0, trackFps = 0, msHand = 0, msFace = 0, msFx = 0, updDt = 0.03;
             Gesture[] lastLogged = new Gesture[HandSlots.N];
             java.util.Arrays.fill(lastLogged, Gesture.NONE);
             int lastPeople = 1;
@@ -262,110 +403,101 @@ public final class App {
             double[] penGrace = new double[HandSlots.N];
             GestureMode lastMode = GestureMode.CHEER;
             List<ObjectDetector.Det> dets = List.of();
-            double msCam = 0, msHand = 0, msFace = 0, msFx = 0; // smoothed per-stage timings, shown in debug (D)
-            final long[] stageNs = new long[2]; // [0] hand, [1] face: written by the pool threads, read after get()
+            List<Hand> hands = List.of();
+            @SuppressWarnings("unchecked")
+            List<FaceAnalyzer.Event>[] eventsOf = new List[People.MAX];
+            java.util.Arrays.fill(eventsOf, List.of());
+            SaberTracker.State saberState = SaberTracker.State.OFF;
+            long lastResultNs = 0;
             while (running) {
+                CamFrame cf = camLatest.get();
+                if (cf == null) { // nothing captured yet
+                    java.util.concurrent.locks.LockSupport.parkNanos(5_000_000L);
+                    continue;
+                }
                 try (PointerScope scope = new PointerScope()) {
-                    Mat bgr = new Mat();
-                    long tCam = System.nanoTime();
-                    if (!cap.read(bgr) || bgr.empty()) continue;
-                    msCam = smooth(msCam, (System.nanoTime() - tCam) / 1e6);
-                    flip(bgr, bgr, 1); // selfie view
-
                     long now = System.nanoTime();
                     if (!guideTouched && (now - t0) / 1e9 > 25) { guideOn = false; guideTouched = true; }
-                    double dt = Math.min(0.1, (now - last) / 1e9);
+                    if (RUN_SECONDS > 0 && (now - t0) / 1e9 > RUN_SECONDS) { running = false; break; }
+                    double dt = Math.min(0.1, (now - last) / 1e9); // real clock: effects behave the same at any rate
                     double t = (now - t0) / 1e9;
                     last = now;
-                    fps = fps == 0 ? 1 / dt : fps * 0.9 + (1 / dt) * 0.1;
+                    if (dt > 1e-4) fps = fps == 0 ? 1 / dt : fps * 0.9 + (1 / dt) * 0.1;
 
-                    // 1. perception: hands and face in parallel
-                    final boolean withEmotion = frameNo++ % 2 == 0;
                     final GestureMode md = mode;
                     final boolean hands_on = md != null, face_on = faceOn, overlay_on = overlayOn;
                     final int ppl = people;
                     if (ppl != lastPeople) {
-                        handTracker.setMaxHands(2 * ppl);
                         handSlots.setCapacity(2 * ppl);
                         log.add(EventLog.Kind.GESTURE, "PEOPLE: " + ppl, t);
                         lastPeople = ppl;
                     }
                     if (md != lastMode) { // switching groups: start clean and say so
                         saberTracker.reset();
+                        saberState = SaberTracker.State.OFF;
                         fx.penOff();
                         log.add(EventLog.Kind.GESTURE, md == null ? "HANDS OFF" : "GROUP: " + md.label, t);
                         lastMode = md;
                     }
-                    Future<List<Hand>> fh = hands_on ? pool.submit(() -> {
-                        long a = System.nanoTime();
-                        List<Hand> r = handTracker.detect(bgr);
-                        stageNs[0] = System.nanoTime() - a;
-                        return r;
-                    }) : null;
-                    stageNs[0] = 0;
-                    Future<List<Face>> ff = pool.submit(() -> {
-                        long a = System.nanoTime();
-                        List<Face> r = faceTracker.detectAll(bgr, withEmotion, ppl);
-                        stageNs[1] = System.nanoTime() - a;
-                        return r;
-                    });
-                    List<Hand> hands;
-                    List<Face> faces;
-                    try {
-                        hands = fh == null ? List.of() : fh.get();
-                        faces = ff.get();
-                    } catch (ExecutionException e) {
-                        throw new RuntimeException(e.getCause());
-                    } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                        return;
-                    }
-                    msHand = smooth(msHand, stageNs[0] / 1e6);
-                    msFace = smooth(msFace, stageNs[1] / 1e6);
-                    long tFx = System.nanoTime();
-                    latency = latency == 0 ? (System.nanoTime() - now) / 1e6 : latency * 0.9 + (System.nanoTime() - now) / 1e5 * 0.1;
 
-                    // 2. hand gestures: each hand has its own slot, so both hands can gesture at once
-                    handSlots.update(hands_on ? hands : List.of(), dt, md);
-                    if (hands_on) hands = handSlots.smoothedHands(); // clap, saber and the overlay use what the gestures use
-                    for (int i = 0; i < HandSlots.N; i++) {
-                        HandSlots.Slot sl = handSlots.slots[i];
-                        if (sl.stab.justActivated() && sl.active() != lastLogged[i]) log.add(EventLog.Kind.GESTURE, sl.active().label, t);
-                        lastLogged[i] = sl.active();
-                    }
+                    // 1. perception: take the newest tracking result (once); everything between results runs on the old one
+                    TrackResult res = trackLatest;
+                    boolean fresh = res != null && res.seq() != appliedSeq;
+                    if (fresh) {
+                        appliedSeq = res.seq();
+                        updDt = Math.min(0.1, (now - lastApply) / 1e9);
+                        lastApply = now;
+                        msHand = smooth(msHand, res.msHand());
+                        msFace = smooth(msFace, res.msFace());
+                        double age = (now - res.frameNanos()) / 1e6; // how old the frame the overlays come from is
+                        latency = latency == 0 ? age : latency * 0.9 + age * 0.1;
+                        if (lastResultNs != 0) { double d = (res.doneNanos() - lastResultNs) / 1e9; if (d > 1e-4) trackFps = trackFps == 0 ? 1 / d : trackFps * 0.9 + (1 / d) * 0.1; }
+                        lastResultNs = res.doneNanos();
+                        List<Hand> rawHands = hands_on && res.handsOn() ? res.hands() : List.of();
 
-                    // 3. face analysis: one analyzer per person; the dashboard follows the primary (largest) face
-                    crowd.update(faces, ppl, dt);
+                        // 2. hand gestures: each hand has its own slot, so both hands can gesture at once
+                        handSlots.update(rawHands, updDt, md);
+                        hands = hands_on ? handSlots.smoothedHands() : List.of(); // clap, saber and the overlay use what the gestures use
+                        for (int i = 0; i < HandSlots.N; i++) {
+                            HandSlots.Slot sl = handSlots.slots[i];
+                            if (sl.stab.justActivated() && sl.active() != lastLogged[i]) log.add(EventLog.Kind.GESTURE, sl.active().label, t);
+                            lastLogged[i] = sl.active();
+                        }
+
+                        // 3. face analysis: one analyzer per person; the dashboard follows the primary (largest) face
+                        crowd.update(res.faces(), ppl, updDt);
+                        for (int i = 0; i < People.MAX; i++) {
+                            People.Person pr = crowd.persons[i];
+                            List<FaceAnalyzer.Event> ev = i < ppl ? pr.analyzer.update(pr.face, updDt, t) : List.of();
+                            eventsOf[i] = face_on ? ev : List.of();
+                            for (FaceAnalyzer.Event e : eventsOf[i]) {
+                                EventLog.Kind k = switch (e.type()) {
+                                    case "EMOTION" -> EventLog.Kind.EMOTION;
+                                    case "LOOKAWAY" -> EventLog.Kind.GAZE;
+                                    default -> EventLog.Kind.FACE;
+                                };
+                                log.add(k, (ppl > 1 ? "P" + (i + 1) + " " : "") + e.label(), t);
+                            }
+                        }
+                    } else {
+                        java.util.Arrays.fill(eventsOf, List.of()); // one-shot events fire once per result, not once per tick
+                    }
                     if (calibrate) {
                         crowd.primary().analyzer.calibrate();
                         calibrate = false;
                         log.add(EventLog.Kind.GAZE, "GAZE CALIBRATED", t);
                     }
-                    @SuppressWarnings("unchecked")
-                    List<FaceAnalyzer.Event>[] eventsOf = new List[People.MAX];
-                    for (int i = 0; i < People.MAX; i++) {
-                        People.Person pr = crowd.persons[i];
-                        List<FaceAnalyzer.Event> ev = i < ppl ? pr.analyzer.update(pr.face, dt, t) : List.of();
-                        eventsOf[i] = face_on ? ev : List.of();
-                        for (FaceAnalyzer.Event e : eventsOf[i]) {
-                            EventLog.Kind k = switch (e.type()) {
-                                case "EMOTION" -> EventLog.Kind.EMOTION;
-                                case "LOOKAWAY" -> EventLog.Kind.GAZE;
-                                default -> EventLog.Kind.FACE;
-                            };
-                            log.add(k, (ppl > 1 ? "P" + (i + 1) + " " : "") + e.label(), t);
-                        }
-                    }
                     final FaceAnalyzer analyzer = crowd.primary().analyzer;
                     final Face face = crowd.primary().face;
                     final List<FaceAnalyzer.Event> faceEvents = eventsOf[crowd.primaryIndex()];
+                    long tFx = System.nanoTime();
 
                     // 4. effects
-                    BufferedImage img = toImage(bgr);
+                    BufferedImage img = toImage(cf);
                     int w = img.getWidth(), h = img.getHeight();
                     final double faceLuma = eyeDiag != null ? EyeDiag.faceLuma(img, face) : 0; // before anything is drawn
                     Snapshot snap = analyzer.snapshot(t);
-                    double[] c = md == GestureMode.CHEER ? clap.update(hands, t) : null;
+                    double[] c = fresh && md == GestureMode.CHEER ? clap.update(hands, t) : null;
                     if (c != null) {
                         fx.clap(c[0], c[1], w, h);
                         log.add(EventLog.Kind.GESTURE, "CLAP", t);
@@ -373,6 +505,7 @@ public final class App {
 
                     // DRAW group: point = write, two fingers = erase, thumbs up = next colour, both palms 3 s = clear
                     if (md == GestureMode.DRAW) {
+                        if (fresh) { // strokes get one point per tracking result
                         for (int i = 0; i < HandSlots.N; i++) {
                             HandSlots.Slot sl = handSlots.slots[i];
                             Hand hd = sl.hand;
@@ -389,7 +522,7 @@ public final class App {
                                 fx.inkDraw(i, hd.x[Hand.INDEX_TIP], hd.y[Hand.INDEX_TIP], w, h);
                                 penGrace[i] = 0.12;
                             } else if (penGrace[i] > 0) { // a flickering frame: keep the stroke open for a moment
-                                penGrace[i] -= dt;
+                                penGrace[i] -= updDt;
                             } else {
                                 fx.inkLift(i);
                             }
@@ -405,7 +538,7 @@ public final class App {
                         }
                         boolean both = s1 != null;
                         if (both && !clearLatched) {
-                            clearHold += dt;
+                            clearHold += updDt;
                             double mx = (s0.hand.centerX() + s1.hand.centerX()) / 2, my = (s0.hand.centerY() + s1.hand.centerY()) / 2;
                             fx.inkClearProgress(mx, my, clearHold / 3.0);
                             if (clearHold >= 3.0) {
@@ -416,7 +549,8 @@ public final class App {
                             }
                         } else {
                             if (!both) clearLatched = false;
-                            clearHold = Math.max(0, clearHold - dt * 2);
+                            clearHold = Math.max(0, clearHold - updDt * 2);
+                        }
                         }
                     } else {
                         clearHold = 0;
@@ -424,7 +558,7 @@ public final class App {
                     if (md == GestureMode.CHEER || md == GestureMode.MAGIC) {
                         for (int i = 0; i < HandSlots.N; i++) {
                             HandSlots.Slot sl = handSlots.slots[i];
-                            fx.hand(i, dt, w, h, sl.active(), sl.hand, sl.stab.justActivated(), sl.stab.heldSeconds());
+                            fx.hand(i, dt, w, h, sl.active(), sl.hand, fresh && sl.stab.justActivated(), sl.stab.heldSeconds());
                         }
                     }
                     if (face_on && md != GestureMode.HERO) {
@@ -459,17 +593,19 @@ public final class App {
                     if (fx.laserOn() != wasLaser && laserWanted) log.add(EventLog.Kind.GESTURE, "LASER EYES", t);
                     wasLaser = fx.laserOn();
 
-                    // lightsaber: grip + a detected hand-holdable object (object detector runs on its own thread)
+                    // lightsaber: grip + a detected hand-holdable object (the object detector runs on its own thread)
                     boolean hero = md == GestureMode.HERO; // saber + object detector only run in the HERO group
-                    if (hero && watcher != null && !hands.isEmpty()) watcher.offer(bgr, hands);
                     dets = hero && watcher != null && watcher.ageSeconds() < 1.0 ? watcher.latest() : List.of();
-                    SaberTracker.State saberState = hero ? saberTracker.update(hands, dets, dt) : SaberTracker.State.OFF;
-                    String sst = saberTracker.status() + " | hands=" + hands.size() + " objs=" + dets.size()
-                        + (watcher != null ? " lastDetMs=" + watcher.lastCostMs() + " age=" + String.format("%.1f", watcher.ageSeconds()) : " NO-WATCHER");
-                    if (hero && !sst.equals(lastSaberLog) && !sst.replaceAll("[0-9.]+", "#").equals(lastSaberLogKey)) {
-                        System.out.println("[saber] " + sst);
+                    if (!hero) saberState = SaberTracker.State.OFF;
+                    else if (fresh) saberState = saberTracker.update(hands, dets, updDt);
+                    if (fresh) {
+                        String sst = saberTracker.status() + " | hands=" + hands.size() + " objs=" + dets.size()
+                            + (watcher != null ? " lastDetMs=" + watcher.lastCostMs() + " age=" + String.format("%.1f", watcher.ageSeconds()) : " NO-WATCHER");
+                        if (hero && !sst.equals(lastSaberLog) && !sst.replaceAll("[0-9.]+", "#").equals(lastSaberLogKey)) {
+                            System.out.println("[saber] " + sst);
+                        }
+                        lastSaberLog = sst; lastSaberLogKey = sst.replaceAll("[0-9.]+", "#");
                     }
-                    lastSaberLog = sst; lastSaberLogKey = sst.replaceAll("[0-9.]+", "#");
                     fx.updateSaber(saberState, dt);
                     if (saberState.active() != wasSaber) log.add(EventLog.Kind.GESTURE, saberState.active() ? "LIGHTSABER ON" : "LIGHTSABER OFF", t);
                     wasSaber = saberState.active();
@@ -504,7 +640,7 @@ public final class App {
                         log.add(EventLog.Kind.GESTURE, vcamActive ? "VIRTUAL CAMERA ON" : "VIRTUAL CAMERA OFF", t);
                     }
                     if (vcam.isOn()) {
-                        BufferedImage clean = toImage(bgr);
+                        BufferedImage clean = toImage(cf);
                         Graphics2D cg = clean.createGraphics();
                         cg.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
                         fx.render(cg);
@@ -513,21 +649,48 @@ public final class App {
                     }
 
                     msFx = smooth(msFx, (System.nanoTime() - tFx) / 1e6);
-                    String timing = !debug ? null : String.format("CAM %.0f  HAND %.0f  FACE %.0f  FX %.0f MS  PALM %.0f%%",
-                        msCam, msHand, msFace, msFx, handTracker.palmRunRatio() * 100);
+                    String timing = !debug ? null : String.format("CAM %.0f  HAND %.0f  FACE %.0f  FX %.0f MS  PALM %.0f%%  |  SHOW %.0f  TRACK %.0f FPS  OVERLAY AGE %.0f MS",
+                        msCam, msHand, msFace, msFx, handTracker.palmRunRatio() * 100, fps, trackFps, latency);
                     Hud.Info info = new Hud.Info(fps, latency, hands.size(), gestureLabel(handSlots), t, calm, md == null ? -1 : md.ordinal(), face_on, overlay_on, guideOn, saberTracker.status(), saberState.active(), md == null ? "HANDS OFF  /  PICK A GROUP: KEYS 1-4" : md.hint, vcam.status(), ppl, crowd.visible(), timing);
-                    shown = new Frame(img, snap, log.snapshot(), info, calm ? 0 : fx.shake());
+                    shown = new Frame(img, snap, log.snapshot(), info, calm ? 0 : fx.shake()); // img is never touched again
                     SwingUtilities.invokeLater(panel::repaint);
+                    statShow++;
+                }
+                if (STATS && System.nanoTime() - statNs >= 2_000_000_000L) {
+                    long n2 = System.nanoTime(), tk = trkCount.get(), cp = capCount.get();
+                    double s = (n2 - statNs) / 1e9;
+                    System.out.printf("[stats] show=%.1f fps  track=%.1f fps  capture=%.1f fps  overlayAge=%.0f ms  trackMs(hand/face)=%.0f/%.0f  fxMs=%.1f%n",
+                        statShow / s, (tk - statTrk) / s, (cp - statCap) / s, latency, msHand, msFace, msFx);
+                    statNs = n2; statShow = 0; statTrk = tk; statCap = cp;
+                }
+                // steady pacing: sleep to the next tick; if we fell far behind, resync instead of bursting
+                nextTick += period;
+                long wait = nextTick - System.nanoTime();
+                if (wait > 0) java.util.concurrent.locks.LockSupport.parkNanos(wait);
+                else if (wait < -3 * period) nextTick = System.nanoTime();
+            }
+            } finally {
+                running = false;
+                synchronized (frameLock) { frameLock.notifyAll(); }
+                for (Thread th : new Thread[] {capThread, trkThread}) {
+                    th.interrupt();
+                    try { th.join(5000); } catch (InterruptedException ignored) { Thread.currentThread().interrupt(); }
+                    if (th.isAlive()) System.err.println("thread " + th.getName() + " did not stop");
                 }
             }
         } catch (RuntimeException e) {
             e.printStackTrace();
             running = false;
         } finally {
-            pool.shutdownNow();
+            running = false;
             vcam.close();
             if (eyeDiag != null) eyeDiag.close();
         }
+    }
+
+    private static boolean isImage(String p) {
+        String s = p.toLowerCase();
+        return s.endsWith(".png") || s.endsWith(".jpg") || s.endsWith(".jpeg") || s.endsWith(".bmp") || s.endsWith(".webp");
     }
 
     // ------------------------------------------------------------------ video-layer overlays
@@ -646,10 +809,10 @@ public final class App {
         }
     }
 
-    private static BufferedImage toImage(Mat bgr) {
-        BufferedImage img = new BufferedImage(bgr.cols(), bgr.rows(), BufferedImage.TYPE_3BYTE_BGR);
+    private static BufferedImage toImage(CamFrame f) {
+        BufferedImage img = new BufferedImage(f.w(), f.h(), BufferedImage.TYPE_3BYTE_BGR);
         byte[] dst = ((DataBufferByte) img.getRaster().getDataBuffer()).getData();
-        bgr.data().get(dst, 0, Math.min(dst.length, (int) (bgr.total() * bgr.channels())));
+        System.arraycopy(f.bgr(), 0, dst, 0, Math.min(dst.length, f.bgr().length));
         return img;
     }
 }

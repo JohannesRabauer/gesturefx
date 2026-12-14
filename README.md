@@ -59,6 +59,17 @@ of frames in which the palm detector ran (`PALM`). Hands and face run in paralle
 CAM + max(HAND, FACE) + FX. `TrackBench` (`mvn exec:java -Dexec.mainClass=dev.gesturefx.TrackBench -Dexec.args="models image|cam:0 30"`)
 compares both hand paths on a still image or camera frame.
 
+## Pipeline (smooth video even when tracking is slow)
+Three stages run on their own threads: **capture** keeps only the newest mirrored camera frame; **tracking** takes the
+newest frame, runs hands + faces (+ object watcher) and publishes the latest raw detections; the **logic/render loop**
+runs at a steady `-Dgesturefx.fps=30` with the real-clock `dt`, draws the newest camera frame and applies the newest
+tracking result (gesture/face state is advanced once per result, effects every tick). Only the logic thread touches
+`HandSlots`, `People`, filters and analyzers. Overlays come from a slightly older frame than the picture; `D` shows
+`SHOW` (displayed fps), `TRACK` (tracking fps) and `OVERLAY AGE` (ms since the frame the overlays were computed on).
+Test options: `-Dgesturefx.source=<image or video>` (loops a still image at `-Dgesturefx.sourceFps=30`, or a video file,
+instead of the camera), `-Dgesturefx.trackDelayMs=250` (slow tracking on purpose), `-Dgesturefx.stats=true` (prints
+shown/tracking/capture fps every 2 s), `-Dgesturefx.runSeconds=10` (quit by itself).
+
 ## Virtual camera (Teams / Zoom / Meet / OBS)
 Press `V` to publish the video **with effects but without the tracking overlay** as a virtual webcam. Java cannot create
 a camera device, so frames are piped to `tools/vcam.py`, which uses pyvirtualcam and the OBS Virtual Camera.
