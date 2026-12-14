@@ -30,10 +30,12 @@ public final class MoreEffects {
                 p.drag = 0.8;
                 p.size = s * (0.10 + c.rnd().nextDouble() * 0.14);
                 p.growth = -s * 0.12;
+                p.flicker = 0.3f;
                 p.maxLife = p.life = 0.5 + c.rnd().nextDouble() * 0.5;
                 float heat = c.rnd().nextFloat();
-                p.color = Color.getHSBColor(0.02f + heat * 0.11f, 0.95f, 1f);
-                c.particles().add(p);
+                p.color = Color.getHSBColor(0.06f + heat * 0.09f, 0.85f, 1f); // yellow-orange at the base ...
+                p.colorEnd = new Color(150, 24, 8);                              // ... cooling to dark red
+                c.particles().add(p, c.rnd().nextDouble() * c.dt());
             }
         }
     }
@@ -71,6 +73,7 @@ public final class MoreEffects {
         private static void heart(EffectContext c, double x, double y, boolean burst) {
             Particle p = new Particle();
             p.shape = Particle.Shape.HEART;
+            p.pop = true;
             p.x = x;
             p.y = y;
             if (burst) {
@@ -87,7 +90,7 @@ public final class MoreEffects {
             p.rot = (c.rnd().nextDouble() - 0.5) * 0.7;
             p.maxLife = p.life = 2.2 + c.rnd().nextDouble();
             p.color = new Color(255, 40 + c.rnd().nextInt(70), 100 + c.rnd().nextInt(80));
-            c.particles().add(p);
+            c.particles().add(p, burst ? 0 : c.rnd().nextDouble() * c.dt());
         }
     }
 
@@ -95,6 +98,10 @@ public final class MoreEffects {
         for (int i = 0; i < n; i++) {
             Particle p = new Particle();
             p.shape = Particle.Shape.STAR;
+            p.pop = true;
+            p.trail = 0.05f;
+            p.flicker = 0.25f;
+            p.endScale = 0.4f;
             p.x = x;
             p.y = y;
             double a = Math.PI * 2 * i / n + c.rnd().nextDouble() * 0.2, v = 140 + c.rnd().nextDouble() * 260;

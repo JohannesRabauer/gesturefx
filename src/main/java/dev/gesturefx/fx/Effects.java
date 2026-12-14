@@ -38,7 +38,7 @@ public final class Effects {
             for (; carry >= 1; carry--) {
                 Particle p = confetti(c, c.rnd().nextDouble() * c.width(), -20);
                 p.vy = 80 + c.rnd().nextDouble() * 140;
-                c.particles().add(p);
+                c.particles().add(p, c.rnd().nextDouble() * c.dt());
             }
         }
 
@@ -75,6 +75,10 @@ public final class Effects {
                 for (int tip : List.of(INDEX_TIP, MIDDLE_TIP)) {
                     Particle p = new Particle();
                     p.shape = Particle.Shape.STAR;
+                    p.pop = true;
+                    p.flicker = 0.35f;
+                    p.trail = 0.04f;
+                    p.endScale = 0.3f;
                     p.x = c.hand().x[tip];
                     p.y = c.hand().y[tip];
                     double a = c.rnd().nextDouble() * Math.PI * 2, v = 40 + c.rnd().nextDouble() * 160;
@@ -86,7 +90,7 @@ public final class Effects {
                     p.spin = (c.rnd().nextDouble() - 0.5) * 6;
                     p.maxLife = p.life = 0.8 + c.rnd().nextDouble() * 0.8;
                     p.color = pick(c, GOLD);
-                    c.particles().add(p);
+                    c.particles().add(p, c.rnd().nextDouble() * c.dt());
                 }
             }
         }
@@ -131,6 +135,15 @@ public final class Effects {
             double bx = c.hand().centerX() + (c.rnd().nextDouble() - 0.5) * c.width() * 0.5;
             double by = Math.max(60, c.hand().centerY() - 120 - c.rnd().nextDouble() * 200);
             Color base = Color.getHSBColor(c.rnd().nextFloat(), 0.8f, 1f);
+            Color ember = Sprites.mix(base, new Color(90, 20, 10), 0.6f);
+            Particle flash = new Particle(); // brief burst flash
+            flash.x = bx;
+            flash.y = by;
+            flash.size = 38;
+            flash.maxLife = flash.life = 0.18;
+            flash.color = Color.WHITE;
+            flash.colorEnd = base;
+            c.particles().add(flash);
             for (int i = 0; i < 90; i++) {
                 Particle p = new Particle();
                 p.shape = Particle.Shape.CIRCLE;
@@ -141,9 +154,13 @@ public final class Effects {
                 p.vy = Math.sin(a) * v;
                 p.gravity = 220;
                 p.drag = 1.6;
-                p.size = 2 + c.rnd().nextDouble() * 3;
+                p.size = 2.5 + c.rnd().nextDouble() * 3.5;
+                p.trail = 0.07f;
+                p.endScale = 0.45f;
+                p.flicker = 0.3f;
                 p.maxLife = p.life = 1.0 + c.rnd().nextDouble() * 0.9;
-                p.color = c.rnd().nextInt(4) == 0 ? Color.WHITE : base;
+                p.color = c.rnd().nextInt(4) == 0 ? Color.WHITE : Sprites.mix(base, Color.WHITE, 0.35f);
+                p.colorEnd = ember;
                 c.particles().add(p);
             }
         }
@@ -160,6 +177,7 @@ public final class Effects {
             for (; carry >= 1; carry--) {
                 Particle p = new Particle();
                 p.shape = Particle.Shape.HEART;
+                p.pop = true;
                 p.x = c.hand().x[INDEX_TIP] + (c.rnd().nextDouble() - 0.5) * 20;
                 p.y = c.hand().y[INDEX_TIP];
                 p.vx = (c.rnd().nextDouble() - 0.5) * 50;
@@ -168,7 +186,7 @@ public final class Effects {
                 p.rot = (c.rnd().nextDouble() - 0.5) * 0.6;
                 p.maxLife = p.life = 1.6;
                 p.color = new Color(255, 64 + c.rnd().nextInt(60), 110 + c.rnd().nextInt(60));
-                c.particles().add(p);
+                c.particles().add(p, c.rnd().nextDouble() * c.dt());
             }
         }
     }

@@ -1,0 +1,314 @@
+package dev.gesturefx;
+
+import static dev.gesturefx.tracking.Hand.*;
+import static dev.gesturefx.tracking.MeshIdx.*;
+
+import dev.gesturefx.analysis.FaceAnalyzer;
+import dev.gesturefx.fx.EffectManager;
+import dev.gesturefx.gesture.Gesture;
+import dev.gesturefx.gesture.SaberTracker;
+import dev.gesturefx.tracking.Face;
+import dev.gesturefx.tracking.Hand;
+import java.awt.Color;
+import java.awt.Font;
+import java.awt.GradientPaint;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+import javax.imageio.ImageIO;
+
+/**
+ * Drives EffectManager with synthetic hands/faces, no camera or models needed.
+ * Usage: FxBench bench | sheets outDir | fps outDir
+ */
+public final class FxBench {
+    interface Scene { void tick(EffectManager fx, int w, int h, int i, double t, double dt); }
+
+    static Hand hand(double cx, double cy, double s) {
+        Hand h = new Hand(1f);
+        h.x[WRIST] = cx; h.y[WRIST] = cy + s / 2;
+        h.x[MIDDLE_MCP] = cx; h.y[MIDDLE_MCP] = cy - s / 2;
+        h.x[INDEX_MCP] = cx - 0.3 * s; h.y[INDEX_MCP] = cy - 0.45 * s;
+        h.x[PINKY_MCP] = cx + 0.35 * s; h.y[PINKY_MCP] = cy - 0.35 * s;
+        h.x[THUMB_TIP] = cx - 0.7 * s; h.y[THUMB_TIP] = cy - 0.2 * s;
+        h.x[INDEX_TIP] = cx - 0.25 * s; h.y[INDEX_TIP] = cy - 1.4 * s;
+        h.x[MIDDLE_TIP] = cx; h.y[MIDDLE_TIP] = cy - 1.5 * s;
+        return h;
+    }
+
+    static Face face(double cx, double cy, double fh) {
+        Face f = new Face();
+        f.hasMesh = true;
+        double ex = fh * 0.22;
+        f.x[EYE_R_OUT] = cx - ex * 1.6; f.y[EYE_R_OUT] = cy;
+        f.x[EYE_L_OUT] = cx + ex * 1.6; f.y[EYE_L_OUT] = cy;
+        f.x[IRIS_R] = cx - ex; f.y[IRIS_R] = cy;
+        f.x[IRIS_L] = cx + ex; f.y[IRIS_L] = cy;
+        f.x[FOREHEAD] = cx; f.y[FOREHEAD] = cy - fh * 0.4;
+        f.x[CHIN] = cx; f.y[CHIN] = cy + fh * 0.6;
+        f.x[LIP_TOP] = cx; f.y[LIP_TOP] = cy + fh * 0.35;
+        f.x[LIP_BOT] = cx; f.y[LIP_BOT] = cy + fh * 0.38;
+        int n = FACE_OVAL.length;
+        for (int k = 0; k < n; k++) {
+            double a = Math.PI * 2 * k / n;
+            f.x[FACE_OVAL[k]] = cx + Math.sin(a) * fh * 0.4;
+            f.y[FACE_OVAL[k]] = cy + 0.1 * fh - Math.cos(a) * fh * 0.5;
+        }
+        return f;
+    }
+
+    static FaceAnalyzer analyzer(boolean smile, boolean mouth) throws Exception {
+        FaceAnalyzer an = new FaceAnalyzer();
+        for (String[] kv : new String[][] {{"smileHold", smile ? "1" : "0"}, {"mouthHold", mouth ? "1" : "0"}}) {
+            Field fl = FaceAnalyzer.class.getDeclaredField(kv[0]);
+            fl.setAccessible(true);
+            fl.setDouble(an, Double.parseDouble(kv[1]));
+        }
+        return an;
+    }
+
+    static BufferedImage background(int w, int h) {
+        BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_3BYTE_BGR);
+        Graphics2D g = img.createGraphics();
+        g.setPaint(new GradientPaint(0, 0, new Color(70, 80, 95), w, h, new Color(30, 38, 50)));
+        g.fillRect(0, 0, w, h);
+        g.setColor(new Color(110, 100, 90, 120)); // a "wall" and a "person" blob so glow is judged on non-black
+        g.fillRect((int) (w * 0.62), (int) (h * 0.1), (int) (w * 0.3), (int) (h * 0.5));
+        g.setColor(new Color(150, 120, 100, 160));
+        g.fillOval((int) (w * 0.3), (int) (h * 0.1), (int) (w * 0.25), (int) (h * 0.5));
+        g.dispose();
+        return img;
+    }
+
+    // ------------------------------------------------------------------ scenes
+
+    static Scene gesture(Gesture gs) {
+        return (fx, w, h, i, t, dt) -> {
+            double s = h * 0.14;
+            Hand hd = hand(w * 0.5 + Math.sin(t * 2) * w * 0.05, h * 0.62, s);
+            fx.hand(0, dt, w, h, gs, hd, i == 0, t);
+            fx.step(dt);
+        };
+    }
+
+    static Scene laser() {
+        return (fx, w, h, i, t, dt) -> {
+            Face f = face(w * 0.3, h * 0.4, h * 0.3);
+            fx.updateLaser(0, true, f, new boolean[] {true, true}, w * 0.92, h * 0.5 + Math.sin(t * 3) * h * 0.05, dt, w, h);
+            fx.step(dt);
+        };
+    }
+
+    static Scene saber() {
+        return (fx, w, h, i, t, dt) -> {
+            double ang = -1.9 + Math.sin(t * 3.0) * 0.9;
+            double s = h * 0.16;
+            fx.updateSaber(new SaberTracker.State(true, w * 0.35, h * 0.85, Math.cos(ang), Math.sin(ang), s, null, h * 0.4), dt);
+            fx.step(dt);
+        };
+    }
+
+    /** One stroke point every 100 ms, as arrives from a 10 Hz tracker. */
+    static Scene ink(int tickEvery) {
+        return (fx, w, h, i, t, dt) -> {
+            if (i % tickEvery == 0) {
+                double a = t * 2.6;
+                fx.inkDraw(0, w * 0.35 + Math.cos(a) * w * 0.2, h * 0.5 + Math.sin(a * 1.3) * h * 0.28, w, h);
+                if (t < 2.5) fx.inkDraw(1, w * 0.7 + Math.cos(a * 0.8) * w * 0.12, h * 0.5 + Math.sin(a) * h * 0.2, w, h);
+                else fx.inkLift(1); // second stroke is finished (cached layer), first is still live
+            }
+            fx.step(dt);
+        };
+    }
+
+    static Scene faceEvents() {
+        return (fx, w, h, i, t, dt) -> {
+            try {
+                Face f = face(w * 0.5, h * 0.45, h * 0.35);
+                List<FaceAnalyzer.Event> ev = new ArrayList<>();
+                if (i == 0) {
+                    ev.add(new FaceAnalyzer.Event("SURPRISE", "", 0, 0));
+                    ev.add(new FaceAnalyzer.Event("SMILE", "", 0, 0));
+                    ev.add(new FaceAnalyzer.Event("WINK", "", f.x[IRIS_L], f.y[IRIS_L]));
+                }
+                fx.updateFace(f, analyzer(true, t > 0.3), ev, dt, w, h);
+                fx.step(dt);
+            } catch (Exception e) { throw new RuntimeException(e); }
+        };
+    }
+
+    static Scene clap() {
+        return (fx, w, h, i, t, dt) -> {
+            if (i == 0) fx.clap(w * 0.5, h * 0.5, w, h);
+            fx.step(dt);
+        };
+    }
+
+    static final Gesture[] HAND_G = {Gesture.THUMBS_UP, Gesture.PEACE, Gesture.OPEN_PALM, Gesture.ROCK, Gesture.POINT,
+        Gesture.FIST, Gesture.OK_SIGN, Gesture.LOVE};
+
+    /** Everything at once: 3 people, 2 hands running all 8 gestures, saber, both inks, clap burst every 2 s. */
+    static Scene worst() {
+        return (fx, w, h, i, t, dt) -> {
+            try {
+                for (int sl = 0; sl < 2; sl++) {
+                    Hand hd = hand(w * (0.3 + 0.4 * sl) + Math.sin(t * 2 + sl) * 60, h * 0.6, h * 0.14);
+                    for (Gesture g : HAND_G) fx.hand(sl, dt, w, h, g, hd, i == 0, t);
+                }
+                for (int p = 0; p < 3; p++) {
+                    Face f = face(w * (0.2 + 0.3 * p), h * 0.35, h * 0.26);
+                    fx.updateFace(f, analyzer(true, true), List.of(), dt, w, h);
+                    fx.updateLaser(p, true, f, new boolean[] {true, true}, w * (0.9 - 0.4 * p), h * 0.6, dt, w, h);
+                }
+                double ang = -1.9 + Math.sin(t * 3.0) * 0.9;
+                fx.updateSaber(new SaberTracker.State(true, w * 0.5, h * 0.9, Math.cos(ang), Math.sin(ang), h * 0.16, null, h * 0.4), dt);
+                if (i % 3 == 0) {
+                    double a = t * 2.6;
+                    fx.inkDraw(0, w * 0.35 + Math.cos(a) * w * 0.2, h * 0.5 + Math.sin(a * 1.3) * h * 0.28, w, h);
+                    fx.inkDraw(1, w * 0.7 + Math.cos(a * 0.8) * w * 0.12, h * 0.5 + Math.sin(a) * h * 0.2, w, h);
+                }
+                if (i % 60 == 30) fx.clap(w * 0.5, h * 0.5, w, h);
+                fx.step(dt);
+            } catch (Exception e) { throw new RuntimeException(e); }
+        };
+    }
+
+    // ------------------------------------------------------------------ runners
+
+    static BufferedImage run(Scene sc, int w, int h, double fps, double snapAt, long seed) {
+        EffectManager fx = new EffectManager(seed);
+        double dt = 1 / fps;
+        BufferedImage img = null;
+        int frames = (int) Math.round(snapAt * fps);
+        for (int i = 0; i <= frames; i++) sc.tick(fx, w, h, i, i * dt, dt);
+        img = background(w, h);
+        Graphics2D g = img.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        fx.render(g);
+        g.dispose();
+        return img;
+    }
+
+    static void sheet(String file, int cols, String[] names, Scene[] scenes, double[] snap, int tw, int th) throws Exception {
+        int rows = (names.length + cols - 1) / cols;
+        BufferedImage out = new BufferedImage(cols * tw, rows * th, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = out.createGraphics();
+        for (int k = 0; k < names.length; k++) {
+            BufferedImage t = run(scenes[k], tw, th, 30, snap[k], 7);
+            g.drawImage(t, (k % cols) * tw, (k / cols) * th, null);
+            g.setColor(Color.WHITE);
+            g.setFont(new Font("SansSerif", Font.BOLD, 16));
+            g.drawString(names[k] + " @" + snap[k] + "s", (k % cols) * tw + 8, (k / cols) * th + 20);
+        }
+        g.dispose();
+        ImageIO.write(out, "png", new File(file));
+    }
+
+    public static void main(String[] a) throws Exception {
+        String mode = a[0];
+        if (mode.equals("bench")) {
+            int w = 1280, h = 720;
+            for (int pass = 0; pass < 2; pass++) {  // pass 0 warms the JIT, pass 1 reports
+                EffectManager fx = new EffectManager(3);
+                Scene sc = worst();
+                BufferedImage img = background(w, h);
+                double dt = 1 / 30.0;
+                int N = 360;
+                double[] upd = new double[N], ren = new double[N];
+                int maxP = 0;
+                for (int i = 0; i < N; i++) {
+                    long t0 = System.nanoTime();
+                    sc.tick(fx, w, h, i, i * dt, dt);
+                    long t1 = System.nanoTime();
+                    Graphics2D g = img.createGraphics();
+                    g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                    fx.render(g);
+                    g.dispose();
+                    long t2 = System.nanoTime();
+                    upd[i] = (t1 - t0) / 1e6;
+                    ren[i] = (t2 - t1) / 1e6;
+                    maxP = Math.max(maxP, fx.particleCount());
+                }
+                if (pass == 1) {
+                    int from = 120; // skip ramp-up
+                    System.out.printf("worst-case 1280x720, %d frames: step mean %.2f ms | render mean %.2f median %.2f p95 %.2f max %.2f ms | particles max %d%n",
+                        N - from, mean(upd, from), mean(ren, from), med(ren, from), p95(ren, from), max(ren, from), maxP);
+                    ImageIO.write(img, "png", new File(a[1], "worst.png"));
+                }
+            }
+            return;
+        }
+        if (mode.equals("parts")) {
+            String[] nm = {"confetti", "fire", "fireworks", "sparkles", "shockwave", "hearts", "laser x1", "saber", "ink x2", "faceEv+halo+breath", "clap"};
+            Scene[] sc = {gesture(Gesture.THUMBS_UP), gesture(Gesture.FIST), gesture(Gesture.ROCK), gesture(Gesture.PEACE), gesture(Gesture.OPEN_PALM),
+                gesture(Gesture.LOVE), laser(), saber(), ink(3), faceEvents(), clap()};
+            for (int k = 0; k < nm.length; k++) {
+                double best = 1e9, bs = 0;
+                for (int rep = 0; rep < 4; rep++) {
+                    EffectManager fx = new EffectManager(5);
+                    BufferedImage img = background(1280, 720);
+                    double sumR = 0, sumS = 0;
+                    int cnt = 0;
+                    for (int i = 0; i < 240; i++) {
+                        long t0 = System.nanoTime();
+                        sc[k].tick(fx, 1280, 720, i, i / 30.0, 1 / 30.0);
+                        long t1 = System.nanoTime();
+                        Graphics2D g = img.createGraphics();
+                        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                        fx.render(g);
+                        g.dispose();
+                        long t2 = System.nanoTime();
+                        if (i >= 90) { sumS += (t1 - t0) / 1e6; sumR += (t2 - t1) / 1e6; cnt++; }
+                    }
+                    if (sumR / cnt < best) { best = sumR / cnt; bs = sumS / cnt; }
+                }
+                System.out.printf("%-22s step %.2f ms  render %.2f ms%n", nm[k], bs, best);
+            }
+            return;
+        }
+        String dir = a[1];
+        new File(dir).mkdirs();
+        if (mode.equals("sheets")) {
+            Gesture[] g = HAND_G;
+            String[] n1 = new String[g.length];
+            Scene[] s1 = new Scene[g.length];
+            double[] t1 = new double[g.length];
+            for (int i = 0; i < g.length; i++) {
+                n1[i] = g[i].name();
+                s1[i] = gesture(g[i]);
+                t1[i] = g[i] == Gesture.OPEN_PALM || g[i] == Gesture.ROCK ? 0.4 : 1.2;
+            }
+            sheet(dir + "/sheet_hands.png", 2, n1, s1, t1, 800, 450);
+            sheet(dir + "/sheet_other.png", 2,
+                new String[] {"LASER", "SABER", "INK 10Hz", "FACE EVENTS", "CLAP", "INK 30Hz"},
+                new Scene[] {laser(), saber(), ink(3), faceEvents(), clap(), ink(1)},
+                new double[] {0.8, 1.0, 3.0, 0.6, 0.35, 3.0}, 800, 450);
+        } else if (mode.equals("fps")) { // same scene at 15/30/60 fps: should look alike
+            for (int fps : new int[] {15, 30, 60}) {
+                for (String nm : new String[] {"fire", "fireworks", "confetti"}) {
+                    Gesture gs = nm.equals("fire") ? Gesture.FIST : nm.equals("fireworks") ? Gesture.ROCK : Gesture.THUMBS_UP;
+                    EffectManager fx = new EffectManager(11);
+                    Scene sc = gesture(gs);
+                    double dt = 1.0 / fps;
+                    double sumY = 0;
+                    int cnt = 0;
+                    for (int i = 0; i <= (int) (1.5 * fps); i++) {
+                        sc.tick(fx, 800, 450, i, i * dt, dt);
+                        if (i >= fps) { sumY += fx.particleCount(); cnt++; }
+                    }
+                    System.out.printf("%s fps=%d meanCountOver[1..1.5s]=%.1f%n", nm, fps, sumY / cnt);
+                }
+            }
+        }
+    }
+
+    static double mean(double[] v, int from) { double s = 0; for (int i = from; i < v.length; i++) s += v[i]; return s / (v.length - from); }
+    static double max(double[] v, int from) { double m = 0; for (int i = from; i < v.length; i++) m = Math.max(m, v[i]); return m; }
+    static double med(double[] v, int from) { double[] c = java.util.Arrays.copyOfRange(v, from, v.length); java.util.Arrays.sort(c); return c[c.length / 2]; }
+    static double p95(double[] v, int from) { double[] c = java.util.Arrays.copyOfRange(v, from, v.length); java.util.Arrays.sort(c); return c[(int) (c.length * 0.95)]; }
+}
