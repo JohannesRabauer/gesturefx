@@ -93,6 +93,7 @@ public final class Hud {
         double tx = m + colW + 12 * s, tw = rx - 12 * s - tx;
         if (tw > 300 * s) timelinePanel(g, tx, H - m - 146 * s, tw, 130 * s, sn);
         hints(g, W / 2.0, H - 8 * s);
+        if (info.faceOn() && !info.guideOn() && tw > 300 * s) faceStrip(g, tx + tw / 2, H - m - 156 * s);
         if (info.guideOn()) guide(g, W, H, info);
     }
 
@@ -600,6 +601,28 @@ public final class Hud {
             g.fill(new RoundRectangle2D.Double(lx + k * step, ly - 9 * s, 8 * s, 8 * s, 2, 2));
             g.setColor(Theme.MUTED);
             g.drawString(Face.EMOTIONS[k], (float) (lx + k * step + 12 * s), (float) ly);
+        }
+    }
+
+    /** Always-visible reminder of the face triggers (the full list is in the guide, key 7). */
+    private void faceStrip(Graphics2D g, double cx, double y) {
+        String[] k = {"SMILE", "WINK", "MOUTH WIDE", "MOUTH + BROWS UP", "BROWS UP"};
+        String[] v = {"hearts", "starburst", "rainbow breath", "rings", "radar"};
+        g.setFont(Theme.font(12 * s));
+        FontMetrics fm = g.getFontMetrics();
+        double gap = 16 * s, tw = 0;
+        for (int i = 0; i < k.length; i++) tw += fm.stringWidth(k[i] + " = " + v[i]) + (i > 0 ? gap : 0);
+        g.setColor(new Color(13, 17, 23, 190));
+        g.fill(new RoundRectangle2D.Double(cx - tw / 2 - 10 * s, y - 15 * s, tw + 20 * s, 21 * s, 8 * s, 8 * s));
+        double x = cx - tw / 2;
+        for (int i = 0; i < k.length; i++) {
+            g.setColor(Theme.AMBER);
+            g.drawString(k[i], (float) x, (float) y);
+            x += fm.stringWidth(k[i]);
+            g.setColor(Theme.MUTED);
+            String r = " = " + v[i];
+            g.drawString(r, (float) x, (float) y);
+            x += fm.stringWidth(r) + gap;
         }
     }
 

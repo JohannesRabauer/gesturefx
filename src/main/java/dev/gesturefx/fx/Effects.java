@@ -131,7 +131,7 @@ public final class Effects {
             timer -= c.dt();
             if (c.justActivated()) timer = 0;
             if (timer > 0) return;
-            timer = 0.7;
+            timer = 0.38;
             double bx = c.hand().centerX() + (c.rnd().nextDouble() - 0.5) * c.width() * 0.5;
             double by = Math.max(60, c.hand().centerY() - 120 - c.rnd().nextDouble() * 200);
             Color base = Color.getHSBColor(c.rnd().nextFloat(), 0.8f, 1f);
@@ -139,22 +139,22 @@ public final class Effects {
             Particle flash = new Particle(); // brief burst flash
             flash.x = bx;
             flash.y = by;
-            flash.size = 38;
+            flash.size = 70;
             flash.maxLife = flash.life = 0.18;
             flash.color = Color.WHITE;
             flash.colorEnd = base;
             c.particles().add(flash);
-            for (int i = 0; i < 90; i++) {
+            for (int i = 0; i < 130; i++) {
                 Particle p = new Particle();
                 p.shape = Particle.Shape.CIRCLE;
                 p.x = bx;
                 p.y = by;
-                double a = c.rnd().nextDouble() * Math.PI * 2, v = 60 + c.rnd().nextDouble() * 360;
+                double a = c.rnd().nextDouble() * Math.PI * 2, v = 80 + c.rnd().nextDouble() * 460;
                 p.vx = Math.cos(a) * v;
                 p.vy = Math.sin(a) * v;
                 p.gravity = 220;
                 p.drag = 1.6;
-                p.size = 2.5 + c.rnd().nextDouble() * 3.5;
+                p.size = 3.2 + c.rnd().nextDouble() * 4.2;
                 p.trail = 0.07f;
                 p.endScale = 0.45f;
                 p.flicker = 0.3f;
