@@ -327,6 +327,7 @@ public final class App {
 
                     // 2. hand gestures: each hand has its own slot, so both hands can gesture at once
                     handSlots.update(hands_on ? hands : List.of(), dt, md);
+                    if (hands_on) hands = handSlots.smoothedHands(); // clap, saber and the overlay use what the gestures use
                     for (int i = 0; i < HandSlots.N; i++) {
                         HandSlots.Slot sl = handSlots.slots[i];
                         if (sl.stab.justActivated() && sl.active() != lastLogged[i]) log.add(EventLog.Kind.GESTURE, sl.active().label, t);

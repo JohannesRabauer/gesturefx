@@ -45,6 +45,15 @@ landmarks and only the landmark net runs. The palm detector runs only when a han
 the maximum number of hands are tracked (every 2nd frame when none is), and a tracked hand is kept while its confidence
 stays above 0.5 (new hands need 0.7). Options: `-Dgesturefx.handTrack=false` (palm detector on every frame, the old path),
 `-Dgesturefx.handKeep=0.5`, `-Dgesturefx.palmInterval=5`, `-Dgesturefx.handScore=0.7`.
+
+**Landmark smoothing.** Hand landmarks (per hand slot) and the 478 face-mesh points (per person) go through a
+[One Euro filter](https://cristal.univ-lille.fr/~casiez/1euro): steady at rest, little lag on fast moves. The
+gesture rules, laser aim, ink, saber, face effects and the debug overlay all see the smoothed points. Filter state
+restarts when a hand/face is lost for 0.25 s or jumps away. Speeds are measured in hand sizes / face widths per second,
+so it behaves the same at any distance. Flags: `-Dgesturefx.smooth=false` (off),
+`-Dgesturefx.smooth.handMinCutoff=1.0` / `faceMinCutoff=1.0` (Hz; lower = steadier, laggier),
+`-Dgesturefx.smooth.handBeta=3.0` / `faceBeta=3.0` (higher = less lag on fast moves, more jitter),
+`-Dgesturefx.smooth.dCutoff=1.0`. Synthetic jitter/lag numbers: `java -cp target/classes dev.gesturefx.SmoothTest`.
 Press `D` to show a smoothed per-stage line under the HUD chips: camera read, hands, face, effects+render (ms) and the share
 of frames in which the palm detector ran (`PALM`). Hands and face run in parallel, so the frame time is roughly
 CAM + max(HAND, FACE) + FX. `TrackBench` (`mvn exec:java -Dexec.mainClass=dev.gesturefx.TrackBench -Dexec.args="models image|cam:0 30"`)
