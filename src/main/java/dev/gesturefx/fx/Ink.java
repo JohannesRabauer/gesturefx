@@ -30,7 +30,7 @@ public final class Ink {
     }
 
     private List<Stroke> strokes = new ArrayList<>();
-    private final Stroke[] current = new Stroke[2];
+    private final Stroke[] current = new Stroke[dev.gesturefx.gesture.HandSlots.N];
     private int colorIdx;
     private BufferedImage layer;
     private boolean dirty;

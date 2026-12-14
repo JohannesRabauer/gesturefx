@@ -18,9 +18,9 @@ public final class EffectManager {
     private final Ink ink = new Ink();
     private final Random rnd = new Random();
     /** One independent effect set per hand slot, so two hands can run the same gesture at once. */
-    private final List<List<Effect>> effectsBySlot = List.of(newEffects(), newEffects());
+    private final List<List<Effect>> effectsBySlot = java.util.stream.IntStream.range(0, dev.gesturefx.gesture.HandSlots.N).mapToObj(i -> newEffects()).toList();
     private final Saber saber = new Saber();
-    private final LaserEyes laser = new LaserEyes();
+    private final LaserEyes[] lasers = {new LaserEyes(), new LaserEyes(), new LaserEyes()}; // one per person
     private double shake;
     private double haloCarry, breathCarry;
     private double clock;
@@ -219,16 +219,22 @@ public final class EffectManager {
     // ------------------------------------------------------------------ laser eyes + lightsaber
 
     /** Laser eyes: beams from both irises towards the gaze point (normalised screen coordinates). */
-    public void updateLaser(boolean active, Face f, boolean[] open, double targetX, double targetY, double dt, int w, int h) {
+    public void updateLaser(int person, boolean active, Face f, boolean[] open, double targetX, double targetY, double dt, int w, int h) {
         boolean ok = active && f != null && f.hasMesh;
         double[] ix = ok ? new double[] {f.x[IRIS_R], f.x[IRIS_L]} : null;
         double[] iy = ok ? new double[] {f.y[IRIS_R], f.y[IRIS_L]} : null;
         double faceH = ok ? f.dist(FOREHEAD, CHIN) : 100;
-        laser.update(ok, ix, iy, open, targetX, targetY, faceH, 0.22 * w, dt, particles, rnd);
+        lasers[person].update(ok, ix, iy, open, targetX, targetY, faceH, 0.22 * w, dt, particles, rnd);
+    }
+
+    /** Single-person convenience (previews). */
+    public void updateLaser(boolean active, Face f, boolean[] open, double targetX, double targetY, double dt, int w, int h) {
+        updateLaser(0, active, f, open, targetX, targetY, dt, w, h);
     }
 
     public boolean laserOn() {
-        return laser.isOn();
+        for (LaserEyes l : lasers) if (l.isOn()) return true;
+        return false;
     }
 
     /** Lightsaber on a held object: the blade starts at the object's near end and runs along it, covering it. */
@@ -251,7 +257,7 @@ public final class EffectManager {
     public void render(Graphics2D g) {
         ink.render(g);
         saber.render(g);
-        laser.render(g);
+        for (LaserEyes l : lasers) l.render(g);
         particles.render(g);
     }
 

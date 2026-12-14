@@ -43,7 +43,10 @@ public final class HandTracker implements AutoCloseable {
     private final Net handNet;
     private final float[] anchorX = new float[NUM_ANCHORS];
     private final float[] anchorY = new float[NUM_ANCHORS];
-    private final int maxHands;
+    private volatile int maxHands;
+
+    /** How many hands to track (2 per person). */
+    public void setMaxHands(int n) { maxHands = Math.max(1, n); }
 
     public HandTracker(Path modelDir, int maxHands) {
         this.maxHands = maxHands;

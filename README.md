@@ -36,6 +36,7 @@ Press a group's key again to switch hand tracking off. Both hands gesture indepe
 | `5` / FACE | face effects and face events (paused in HERO; the dashboard keeps analysing the face) |
 | `6` / OVERLAY | hand skeleton, face outlines, brackets, object boxes drawn on the video |
 | `7` or `G` / GUIDE | the gesture guide (what every gesture does) |
+| `P` | how many people are in front of the camera (1-3, default 1) |
 | `D` | dense mesh dots | `H` hide HUD | `C` calibrate gaze (look at screen centre) | `M` calm mode | `Esc` quit |
 
 ## Virtual camera (Teams / Zoom / Meet / OBS)
@@ -49,6 +50,14 @@ One-time setup (Windows): install [OBS Studio](https://obsproject.com) (provides
 Options: `-Dgesturefx.vcamMirror=true` mirrors the output (the preview in the window is already a mirror view, so
 written words read correctly to you and appear reversed to others unless you set this), `-Dgesturefx.python=py` picks
 another Python, `-Dgesturefx.vcamArgs=--dry-run` tests the pipe without any driver.
+
+## Several people (up to 3)
+Press `P` to set how many people are on screen. The number limits what the trackers look for (faces: the N largest, hands: 2 per
+person), which keeps stray detections out and saves time. Each person has their own face analysis (blinks, gaze, smile, face
+events and their effects; log entries are prefixed `P1`, `P2`, `P3`); the dashboard shows the largest face. Every hand gestures
+independently, and in HERO each finger gun fires the laser eyes of the nearest person. The `PEOPLE seen/set` chip turns amber
+while fewer people are found than set. Limits: one lightsaber at a time; clearing the ink needs any two open palms.
+Cost: roughly +25 ms of face processing per extra person (`MultiTest` tiles a camera frame to measure it).
 
 ## Face events
 Wink, big smile, mouth open (rainbow breath), eyebrows up, surprise, mood changes, looking away.

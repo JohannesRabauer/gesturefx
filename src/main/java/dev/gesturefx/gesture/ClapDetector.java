@@ -10,8 +10,14 @@ public final class ClapDetector {
     public double[] update(List<Hand> hands, double now) {
         if (hands.size() < 2) return null;
         Hand a = hands.get(0), b = hands.get(1);
-        double size = (a.size() + b.size()) / 2;
-        double d = Math.hypot(a.centerX() - b.centerX(), a.centerY() - b.centerY()) / size;
+        double d = Double.MAX_VALUE;
+        for (int i = 0; i < hands.size(); i++) { // with several people: the closest pair of hands is the clap candidate
+            for (int j = i + 1; j < hands.size(); j++) {
+                Hand p = hands.get(i), q = hands.get(j);
+                double dij = Math.hypot(p.centerX() - q.centerX(), p.centerY() - q.centerY()) / ((p.size() + q.size()) / 2);
+                if (dij < d) { d = dij; a = p; b = q; }
+            }
+        }
         if (d > 3.2) lastFar = now;
         if (d < 1.5 && now - lastFar < 0.45 && now - lastClap > 1.0) {
             lastClap = now;

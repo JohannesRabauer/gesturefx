@@ -9,7 +9,8 @@ import java.util.List;
  * (two thumbs up, two rock-on ...). A hand keeps its slot from frame to frame by proximity.
  */
 public final class HandSlots {
-    public static final int N = 2;
+    /** Hard maximum: 3 people, 2 hands each. */
+    public static final int N = 6;
 
     public static final class Slot {
         public final GestureStabilizer stab = new GestureStabilizer(0.45, 0.4);
@@ -22,7 +23,11 @@ public final class HandSlots {
         public Gesture active() { return stab.active(); }
     }
 
-    public final Slot[] slots = {new Slot(), new Slot()};
+    public final Slot[] slots = {new Slot(), new Slot(), new Slot(), new Slot(), new Slot(), new Slot()};
+    private int capacity = 2;
+
+    /** Slots in use (2 per person). Extra slots stay empty. */
+    public void setCapacity(int n) { capacity = Math.max(1, Math.min(N, n)); }
     private final GestureRecognizer recognizer = new GestureRecognizer();
 
     public void update(List<Hand> hands, double dt) {
@@ -35,26 +40,33 @@ public final class HandSlots {
             s.age += dt;
             s.hand = null;
         }
-        List<Hand> hs = new ArrayList<>(hands.size() > N ? hands.subList(0, N) : hands);
-        hs.sort((a, b) -> Double.compare(a.centerX(), b.centerX()));
-        if (hs.size() == 1) {
-            Hand h = hs.get(0);
-            int best = -1;
-            double bd = Double.MAX_VALUE;
-            for (int i = 0; i < N; i++) {
-                if (slots[i].age < 1.0) {
-                    double d = Math.hypot(slots[i].lx - h.centerX(), slots[i].ly - h.centerY());
-                    if (d < bd) { bd = d; best = i; }
-                }
+        List<Hand> hs = new ArrayList<>(hands.size() > capacity ? hands.subList(0, capacity) : hands);
+        // greedy matching: the closest (slot, hand) pairs first, so a hand keeps its slot from frame to frame
+        record Pair(int slot, int hand, double d) {}
+        List<Pair> pairs = new ArrayList<>();
+        for (int i = 0; i < capacity; i++) {
+            if (slots[i].age >= 1.0) continue;
+            for (int j = 0; j < hs.size(); j++) {
+                pairs.add(new Pair(i, j, Math.hypot(slots[i].lx - hs.get(j).centerX(), slots[i].ly - hs.get(j).centerY())));
             }
-            if (best < 0) best = slots[0].age >= slots[1].age ? 0 : 1;
-            put(slots[best], h);
-        } else if (hs.size() == 2) {
-            double straight = cost(slots[0], hs.get(0)) + cost(slots[1], hs.get(1));
-            double swapped = cost(slots[0], hs.get(1)) + cost(slots[1], hs.get(0));
-            boolean swap = swapped < straight;
-            put(slots[0], hs.get(swap ? 1 : 0));
-            put(slots[1], hs.get(swap ? 0 : 1));
+        }
+        pairs.sort((p, q) -> Double.compare(p.d(), q.d()));
+        boolean[] handUsed = new boolean[hs.size()];
+        boolean[] slotUsed = new boolean[N];
+        for (Pair p : pairs) {
+            if (handUsed[p.hand()] || slotUsed[p.slot()]) continue;
+            put(slots[p.slot()], hs.get(p.hand()));
+            handUsed[p.hand()] = slotUsed[p.slot()] = true;
+        }
+        for (int j = 0; j < hs.size(); j++) { // new hands take the longest-idle free slot
+            if (handUsed[j]) continue;
+            int best = -1;
+            for (int i = 0; i < capacity; i++) {
+                if (!slotUsed[i] && (best < 0 || slots[i].age > slots[best].age)) best = i;
+            }
+            if (best < 0) break;
+            put(slots[best], hs.get(j));
+            slotUsed[best] = true;
         }
         for (Slot s : slots) {
             Gesture r = s.hand == null ? Gesture.NONE : recognizer.classify(s.hand);

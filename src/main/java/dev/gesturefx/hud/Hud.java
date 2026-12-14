@@ -18,7 +18,16 @@ public final class Hud {
     /** Per-frame facts that are not part of the face snapshot. */
     public record Info(double fps, double latencyMs, int hands, String gesture, double time, boolean calm,
                        int mode, boolean faceOn, boolean overlayOn, boolean guideOn,
-                       String saberStatus, boolean saberActive, String modeHint, String vcamStatus) {
+                       String saberStatus, boolean saberActive, String modeHint, String vcamStatus,
+                       int people, int peopleSeen) {
+        /** Single-person form (previews). */
+        public Info(double fps, double latencyMs, int hands, String gesture, double time, boolean calm,
+                    int mode, boolean faceOn, boolean overlayOn, boolean guideOn,
+                    String saberStatus, boolean saberActive, String modeHint, String vcamStatus) {
+            this(fps, latencyMs, hands, gesture, time, calm, mode, faceOn, overlayOn, guideOn, saberStatus, saberActive,
+                modeHint, vcamStatus, 1, 1);
+        }
+
         /** Hand tracking is on whenever a gesture group is selected. */
         public boolean handsOn() { return mode >= 0; }
     }
@@ -143,10 +152,11 @@ public final class Hud {
             "HANDS " + (info.handsOn() ? String.valueOf(info.hands()) : "OFF"),
             sn.present() ? "FACE LOCKED" : "NO FACE",
             "GESTURE " + (info.handsOn() ? info.gesture().toUpperCase() : "OFF"),
-            "VCAM " + info.vcamStatus().toUpperCase()};
+            "VCAM " + info.vcamStatus().toUpperCase(),
+            "PEOPLE " + info.peopleSeen() + "/" + info.people()};
         Color vt = info.vcamStatus().startsWith("ON") ? Theme.PRIMARY : info.vcamStatus().startsWith("ERROR") ? Theme.ALERT : Theme.MUTED;
-        Color[] tint = {Theme.FG, Theme.FG, Theme.FG, sn.present() ? Theme.PRIMARY : Theme.ALERT, Theme.CYAN, vt};
-        int[] priority = {4, 5, 3, 0, 2, 1}; // draw order from the right
+        Color[] tint = {Theme.FG, Theme.FG, Theme.FG, sn.present() ? Theme.PRIMARY : Theme.ALERT, Theme.CYAN, vt, info.peopleSeen() >= info.people() ? Theme.PRIMARY : Theme.AMBER};
+        int[] priority = {4, 5, 3, 0, 6, 2, 1}; // draw order from the right
         double right = W - m;
         boolean[] show = new boolean[chips.length];
         double need = 0;
@@ -489,7 +499,7 @@ public final class Hud {
         g.setColor(Theme.PRIMARY);
         g.drawString("CONTROLS", (float) fx, (float) cy);
         String[][] keys = {{"1 2 3 4", "choose the gesture group (again = hands off)"}, {"5 6 7", "face effects / overlay / this guide"},
-            {"V", "virtual camera for Teams / Zoom / OBS"}, {"C", "calibrate gaze (look at the centre)"}, {"D", "dense face-mesh dots"}, {"H", "hide the dashboard"}, {"M", "calm mode"}, {"ESC", "quit"}};
+            {"P", "how many people (1-3): better face + hand tracking"}, {"V", "virtual camera for Teams / Zoom / OBS"}, {"C", "calibrate gaze (look at the centre)"}, {"D", "dense face-mesh dots"}, {"H", "hide the dashboard"}, {"M", "calm mode"}, {"ESC", "quit"}};
         g.setFont(Theme.font(13 * s));
         double ky = cy;
         for (String[] k : keys) {
@@ -581,7 +591,7 @@ public final class Hud {
 
     private void hints(Graphics2D g, double cx, double y) {
         g.setFont(Theme.font(12 * s));
-        String t = "[1-4] GROUP  [5] FACE  [6] OVERLAY  [7] GUIDE  [V] VCAM  [D] MESH DOTS  [H] HUD  [C] CALIBRATE  [M] CALM  [ESC] QUIT";
+        String t = "[1-4] GROUP  [5] FACE  [6] OVERLAY  [7] GUIDE  [P] PEOPLE  [V] VCAM  [D] MESH DOTS  [H] HUD  [C] CALIBRATE  [M] CALM  [ESC] QUIT";
         double tw = g.getFontMetrics().stringWidth(t);
         g.setColor(new Color(13, 17, 23, 190));
         g.fill(new RoundRectangle2D.Double(cx - tw / 2 - 10 * s, y - 15 * s, tw + 20 * s, 21 * s, 8 * s, 8 * s));

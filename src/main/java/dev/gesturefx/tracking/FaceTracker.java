@@ -13,6 +13,8 @@ import static org.bytedeco.opencv.global.opencv_imgproc.resize;
 import static org.bytedeco.opencv.global.opencv_imgproc.warpAffine;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import org.bytedeco.javacpp.DoublePointer;
 import org.bytedeco.javacpp.FloatPointer;
 import org.bytedeco.javacpp.PointerScope;
@@ -40,57 +42,79 @@ public final class FaceTracker implements AutoCloseable {
     private final FaceDetectorYN yunet;
     private final Net meshNet;
     private final Net ferNet;
-    private final float[] lastEmotion = new float[7];
+    private List<Face> prev = List.of(); // last frame's faces: a face that skips the emotion net inherits its neighbour's result
 
     public FaceTracker(Path modelDir) {
         yunet = FaceDetectorYN.create(modelDir.resolve("face_detection_yunet_2023mar.onnx").toString(), "",
             new Size(DET_WIDTH, 360), 0.7f, 0.3f, 50, 0, 0);
         meshNet = readNetFromONNX(modelDir.resolve("face_landmarks.onnx").toString());
         ferNet = readNetFromONNX(modelDir.resolve("facial_expression_recognition_mobilefacenet_2022july.onnx").toString());
-        java.util.Arrays.fill(lastEmotion, 1f / 7);
     }
 
     /** @return the most prominent face, or null. {@code withEmotion=false} reuses the previous emotion result. */
     public Face detect(Mat bgr, boolean withEmotion) {
+        List<Face> all = detectAll(bgr, withEmotion, 1);
+        return all.isEmpty() ? null : all.get(0);
+    }
+
+    /**
+     * @param maxFaces how many people to look for (the largest faces win); telling the tracker the real number of people
+     *                 keeps small false detections (posters, reflections) out
+     * @return faces, largest first; each with mesh and emotion
+     */
+    public List<Face> detectAll(Mat bgr, boolean withEmotion, int maxFaces) {
         try (PointerScope scope = new PointerScope()) {
-            Face f = detectBox(bgr);
-            if (f == null) return null;
-            runMesh(bgr, f);
-            if (withEmotion) runEmotion(bgr, f);
-            System.arraycopy(lastEmotion, 0, f.emotion, 0, 7);
-            return f;
+            List<Face> faces = detectBoxes(bgr, Math.max(1, maxFaces));
+            for (Face f : faces) {
+                java.util.Arrays.fill(f.emotion, 1f / 7);
+                Face near = nearest(f);
+                if (near != null) System.arraycopy(near.emotion, 0, f.emotion, 0, 7);
+                runMesh(bgr, f);
+                if (withEmotion) runEmotion(bgr, f);
+            }
+            prev = faces;
+            return faces;
         }
+    }
+
+    private Face nearest(Face f) {
+        Face best = null;
+        double bd = Double.MAX_VALUE;
+        for (Face p : prev) {
+            double d = Math.hypot(p.bx + p.bw / 2 - f.bx - f.bw / 2, p.by + p.bh / 2 - f.by - f.bh / 2);
+            if (d < bd && d < Math.max(f.bw, p.bw)) { bd = d; best = p; }
+        }
+        return best;
     }
 
     // ------------------------------------------------------------ YuNet
 
-    private Face detectBox(Mat bgr) {
+    private List<Face> detectBoxes(Mat bgr, int maxFaces) {
         double s = Math.min(1.0, (double) DET_WIDTH / bgr.cols());
         Mat small = new Mat();
         resize(bgr, small, new Size((int) Math.round(bgr.cols() * s), (int) Math.round(bgr.rows() * s)));
         yunet.setInputSize(new Size(small.cols(), small.rows()));
         Mat faces = new Mat();
         yunet.detect(small, faces);
-        if (faces.empty() || faces.rows() == 0) return null;
+        List<Face> out = new ArrayList<>();
+        if (faces.empty() || faces.rows() == 0) return out;
         float[] d = floats(faces);
-        int best = -1;
-        double bestArea = 0;
         for (int i = 0; i < faces.rows(); i++) {
-            double area = d[i * 15 + 2] * d[i * 15 + 3];
-            if (area > bestArea) { bestArea = area; best = i; }
+            int o = i * 15;
+            Face f = new Face();
+            f.bx = d[o] / s;
+            f.by = d[o + 1] / s;
+            f.bw = d[o + 2] / s;
+            f.bh = d[o + 3] / s;
+            for (int k = 0; k < 5; k++) {
+                f.kx[k] = d[o + 4 + 2 * k] / s;
+                f.ky[k] = d[o + 5 + 2 * k] / s;
+            }
+            f.detScore = d[o + 14];
+            out.add(f);
         }
-        int o = best * 15;
-        Face f = new Face();
-        f.bx = d[o] / s;
-        f.by = d[o + 1] / s;
-        f.bw = d[o + 2] / s;
-        f.bh = d[o + 3] / s;
-        for (int k = 0; k < 5; k++) {
-            f.kx[k] = d[o + 4 + 2 * k] / s;
-            f.ky[k] = d[o + 5 + 2 * k] / s;
-        }
-        f.detScore = d[o + 14];
-        return f;
+        out.sort((a, b) -> Double.compare(b.bw * b.bh, a.bw * a.bh));
+        return out.size() > maxFaces ? new ArrayList<>(out.subList(0, maxFaces)) : out;
     }
 
     // ------------------------------------------------------------ face mesh
@@ -164,8 +188,8 @@ public final class FaceTracker implements AutoCloseable {
         float max = Float.NEGATIVE_INFINITY;
         for (int i = 0; i < 7; i++) max = Math.max(max, logits[i]);
         float sum = 0;
-        for (int i = 0; i < 7; i++) { lastEmotion[i] = (float) Math.exp(logits[i] - max); sum += lastEmotion[i]; }
-        for (int i = 0; i < 7; i++) lastEmotion[i] /= sum;
+        for (int i = 0; i < 7; i++) { f.emotion[i] = (float) Math.exp(logits[i] - max); sum += f.emotion[i]; }
+        for (int i = 0; i < 7; i++) f.emotion[i] /= sum;
     }
 
     // ------------------------------------------------------------ helpers
