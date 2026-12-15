@@ -71,9 +71,17 @@ public final class FxBench {
         return an;
     }
 
+    static boolean docBackground; // website screenshots: dark HUD-coloured backdrop instead of the grey test wall
+
     static BufferedImage background(int w, int h) {
         BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_3BYTE_BGR);
         Graphics2D g = img.createGraphics();
+        if (docBackground) {
+            g.setPaint(new java.awt.RadialGradientPaint(w * 0.5f, h * 0.55f, w * 0.7f, new float[] {0f, 1f}, new Color[] {new Color(0x1B2433), new Color(0x0A0E14)}));
+            g.fillRect(0, 0, w, h);
+            g.dispose();
+            return img;
+        }
         g.setPaint(new GradientPaint(0, 0, new Color(70, 80, 95), w, h, new Color(30, 38, 50)));
         g.fillRect(0, 0, w, h);
         g.setColor(new Color(110, 100, 90, 120)); // a "wall" and a "person" blob so glow is judged on non-black
@@ -280,6 +288,15 @@ public final class FxBench {
         }
         String dir = a[1];
         new File(dir).mkdirs();
+        if (mode.equals("docs")) { // one picture per effect for the project website
+            docBackground = true;
+            Object[][] shots = {
+                {"hearts", gesture(Gesture.LOVE), 1.2}, {"fire", gesture(Gesture.FIST), 1.2}, {"fireworks", gesture(Gesture.ROCK), 0.45},
+                {"confetti", gesture(Gesture.THUMBS_UP), 1.2}, {"stars", gesture(Gesture.PEACE), 1.2}, {"rainbow", rainbow(), 1.0},
+                {"laser-eyes", laser(), 0.8}, {"finger-gun", shot(), 0.8}, {"hulk-smash", smash(), 0.22}, {"ink", ink(3), 3.0}};
+            for (Object[] sh : shots) ImageIO.write(run((Scene) sh[1], 960, 540, 30, (Double) sh[2], 7), "png", new File(dir, sh[0] + ".png"));
+            return;
+        }
         if (mode.equals("sheets")) {
             Gesture[] g = HAND_G;
             String[] n1 = new String[g.length];

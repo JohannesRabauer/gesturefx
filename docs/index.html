@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GestureFX: turn your hands and face into live effects</title>
+<meta name="description" content="GestureFX turns hand gestures and face tracking into real-time particle effects: hearts, flaming fists, finger-gun lasers, laser eyes, Hulk smash and drawing in the air. Runs fully locally and shows up as a webcam in Teams and Zoom.">
+<meta name="theme-color" content="#0d1117">
+<meta property="og:title" content="GestureFX: your hands and face as live effects">
+<meta property="og:description" content="Real-time gesture and face effects for your webcam. Fully local, no cloud, with a built-in Windows 11 virtual camera for Teams and Zoom.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/ShareTechMono-Regular.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script>document.documentElement.classList.add("js")</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="#top"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M14 22v-8h8M42 14h8v8M50 42v8h-8M22 50h-8v-8" fill="none" stroke="#2BFF88" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="32" cy="32" r="7" fill="#22E5FF"/></svg>GestureFX</a>
+    <nav aria-label="Main"><ul>
+      <li><a href="#effects">Effects</a></li>
+      <li><a href="#how">How it works</a></li>
+      <li><a href="#vcam">Virtual camera</a></li>
+      <li><a href="#start">Get started</a></li>
+      <li><a href="https://github.com/JohannesRabauer/gesturefx">GitHub</a></li>
+    </ul></nav>
+  </div>
+</header>
+
+<main id="main">
+<section class="hero" id="top">
+  <div class="wrap hero-grid">
+    <div>
+      <p class="eyebrow">Live gesture effects</p>
+      <h1>Your hands and face, <span>turned into live effects.</span></h1>
+      <p class="lead">GestureFX watches your webcam and reacts to what you do: hearts from your finger, flaming fists, a laser from a finger gun, laser eyes, a Hulk-smash clap. Everything runs on your own computer, and the result shows up as a normal webcam in Teams, Zoom and Meet.</p>
+      <div class="cta">
+        <a class="btn primary" href="#start"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>Get started</a>
+        <a class="btn" href="https://github.com/JohannesRabauer/gesturefx"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.7 1.25 3.35.96.1-.74.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.59.23 2.76.11 3.05.74.81 1.18 1.83 1.18 3.09 0 4.42-2.69 5.39-5.25 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>View on GitHub</a>
+      </div>
+      <ul class="chips" aria-label="Key facts">
+        <li><b>100%</b> local</li><li><b>No</b> cloud, no AI generation</li><li><b>30</b> fps</li><li><b>3</b> people at once</li><li>Java <b>25</b></li>
+      </ul>
+    </div>
+    <div class="stack" data-rotator aria-label="Example effects">
+      <figure class="hud on" style="margin:0"><span class="tag"><i></i>LIVE</span><img src="img/laser-eyes.png" width="960" height="540" alt="Two red laser beams from the eyes with impact sparks"></figure>
+      <figure class="hud" style="margin:0"><span class="tag"><i></i>LIVE</span><img src="img/rainbow.png" width="960" height="540" alt="A large rainbow wave expanding across the picture"></figure>
+      <figure class="hud" style="margin:0"><span class="tag"><i></i>LIVE</span><img src="img/hearts.png" width="960" height="540" alt="Pink and red glowing hearts floating on a dark background"></figure>
+      <figure class="hud" style="margin:0"><span class="tag"><i></i>LIVE</span><img src="img/hulk-smash.png" width="960" height="540" alt="A green shockwave with flying rubble"></figure>
+    </div>
+  </div>
+</section>
+
+<section id="effects">
+  <div class="wrap">
+    <p class="eyebrow">Effects</p>
+    <h2>Three groups, ten tricks</h2>
+    <p class="lead">Only the selected group is recognised, which keeps gestures clean: a fist stays a fist and a pointing finger stays a pointing finger. Switch groups with the keys <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>. Both hands work independently.</p>
+    <div class="tabs" role="group" aria-label="Filter effects by group">
+      <button class="tab" aria-pressed="true" data-filter="all">ALL</button>
+      <button class="tab" aria-pressed="false" data-filter="HAPPY"><span class="k">1</span>HAPPY</button>
+      <button class="tab" aria-pressed="false" data-filter="HERO"><span class="k">2</span>HERO</button>
+      <button class="tab" aria-pressed="false" data-filter="DRAW"><span class="k">3</span>DRAW</button>
+    </div>
+    <div class="cards">
+        <article class="card reveal" data-group="HAPPY">
+          <img src="img/hearts.png" width="960" height="540" loading="lazy" alt="Pink and red glowing hearts floating on a dark background">
+          <div class="body"><span class="grp">HAPPY</span><h3>Hearts</h3><p class="how">Point a finger and hearts float out of it. Make the I-love-you sign and hearts fill the whole picture.</p></div>
+        </article>
+        <article class="card reveal" data-group="HAPPY">
+          <img src="img/rainbow.png" width="960" height="540" loading="lazy" alt="A large rainbow wave expanding across the picture">
+          <div class="body"><span class="grp">HAPPY</span><h3>Rainbow palm</h3><p class="how">An open palm sends out a rainbow wave that wipes every other effect it touches.</p></div>
+        </article>
+        <article class="card reveal" data-group="HAPPY">
+          <img src="img/confetti.png" width="960" height="540" loading="lazy" alt="Colourful confetti pieces">
+          <div class="body"><span class="grp">HAPPY</span><h3>Thumbs up: confetti</h3><p class="how">A thumbs up pops a burst of confetti.</p></div>
+        </article>
+        <article class="card reveal" data-group="HAPPY">
+          <img src="img/stars.png" width="960" height="540" loading="lazy" alt="Glowing four-pointed stars in many colours">
+          <div class="body"><span class="grp">HAPPY</span><h3>Peace: stars</h3><p class="how">The peace sign scatters glowing stars.</p></div>
+        </article>
+        <article class="card reveal" data-group="HAPPY">
+          <img src="img/fireworks.png" width="960" height="540" loading="lazy" alt="Fireworks bursting">
+          <div class="body"><span class="grp">HAPPY</span><h3>Rock on: fireworks</h3><p class="how">Throw the horns for fireworks. The OK sign fires a starburst.</p></div>
+        </article>
+        <article class="card reveal" data-group="HERO">
+          <img src="img/fire.png" width="960" height="540" loading="lazy" alt="Flames">
+          <div class="body"><span class="grp">HERO</span><h3>Flaming fists</h3><p class="how">Make a fist and it catches fire.</p></div>
+        </article>
+        <article class="card reveal" data-group="HERO">
+          <img src="img/finger-gun.png" width="960" height="540" loading="lazy" alt="A red laser beam from a fingertip with impact sparks">
+          <div class="body"><span class="grp">HERO</span><h3>Finger gun</h3><p class="how">Index and thumb out: a laser runs from your fingertip for as long as you hold the pose.</p></div>
+        </article>
+        <article class="card reveal" data-group="HERO">
+          <img src="img/laser-eyes.png" width="960" height="540" loading="lazy" alt="Two red laser beams from the eyes with impact sparks">
+          <div class="body"><span class="grp">HERO</span><h3>Laser eyes</h3><p class="how">Press a hand against your head or over your eyes. Lasers fire from your eyes at the point you are looking at.</p></div>
+        </article>
+        <article class="card reveal" data-group="HERO">
+          <img src="img/hulk-smash.png" width="960" height="540" loading="lazy" alt="A green shockwave with flying rubble">
+          <div class="body"><span class="grp">HERO</span><h3>Hulk smash</h3><p class="how">Clap or fold your hands: green shockwave, flying rubble, dust and a screen shake.</p></div>
+        </article>
+        <article class="card reveal" data-group="DRAW">
+          <img src="img/ink.png" width="960" height="540" loading="lazy" alt="Neon strokes drawn in the air">
+          <div class="body"><span class="grp">DRAW</span><h3>Draw in the air</h3><p class="how">Point to write; the closer your finger is to the camera, the thicker the line. Two fingers erase, a thumbs up changes colour, both palms held for 3 s clear everything.</p></div>
+        </article>
+    </div>
+    <p class="note">The pictures are rendered by the app's own effect engine on a plain backdrop, not photos of a person.</p>
+  </div>
+</section>
+
+<section id="how">
+  <div class="wrap">
+    <p class="eyebrow">How it works</p>
+    <h2>From camera to effect in three steps</h2>
+    <ol class="steps">
+      <li class="reveal"><h3>See</h3><p>Small neural networks find your hands (21 landmarks each) and your face (a 478-point mesh with irises and an expression model). Once found, they are followed from frame to frame, which keeps it fast.</p></li>
+      <li class="reveal"><h3>Understand</h3><p>Plain geometric rules turn the landmarks into gestures and face events like a wink, a big smile or an open mouth. A One Euro filter smooths the points, so it is steady at rest and quick when you move.</p></li>
+      <li class="reveal"><h3>React</h3><p>A particle engine draws hearts, fire, lasers, ink and shockwaves over the live picture, with a HUD showing frame rate, latency and what it sees.</p></li>
+    </ol>
+    <div class="pipeline reveal" role="img" aria-label="Pipeline: webcam, hands and face tracking, gesture rules and smoothing, effects and HUD">webcam  <i>→</i>  <b>hands</b> (palm + 21 landmarks)  |  <b>face</b> (YuNet → 478-pt mesh → emotion)
+        <i>→</i>  geometric rules + smoothing  <i>→</i>  effects (particles, ink, lasers) + HUD</div>
+    <p class="note">Capture, tracking and drawing run on separate threads: the picture stays at a steady 30 fps even when tracking is slower, and effects follow the newest result.</p>
+  </div>
+</section>
+
+<section id="vcam">
+  <div class="wrap split">
+    <div>
+      <p class="eyebrow">Virtual camera</p>
+      <h2>Use it in Teams, Zoom and Meet</h2>
+      <p class="lead">Press <kbd>V</kbd> and GestureFX publishes your picture with all effects (but without the tracking overlay) as a webcam called <strong>GestureFX Camera</strong>. Pick it in any call app.</p>
+      <ul class="ticks">
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span><strong>No OBS, no Python, no driver.</strong> On Windows 11 it uses the built-in virtual camera API of Windows.</span></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span><strong>Appears and disappears with the app.</strong> The camera exists only while GestureFX runs and is removed when you stop.</span></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span><strong>One-time setup.</strong> One script registers the camera source, with a single admin prompt.</span></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span><strong>Fallback for other systems.</strong> Windows 10, Linux and macOS use a small Python bridge (v4l2loopback or OBS Virtual Camera).</span></li>
+      </ul>
+    </div>
+    <div class="diagram reveal" role="img" aria-label="GestureFX writes frames to a shared file; a camera source DLL hosted by the Windows Frame Server publishes them as GestureFX Camera to Teams, Zoom and browsers.">
+      <div class="node hot">GestureFX<small>video + effects, 30 fps</small></div><div class="arrow">↓ shared frame file</div>
+      <div class="node">gfxvcam.dll<small>Media Foundation camera source</small></div><div class="arrow">↓ Windows Frame Server</div>
+      <div class="node hot">GestureFX Camera<small>1280×720 NV12 · Teams · Zoom · Meet · browsers</small></div>
+    </div>
+  </div>
+  <div class="wrap">
+    <p class="note" style="margin-top:28px">Press <kbd>K</kbd> any time to switch between your real cameras. GestureFX's own virtual camera is left out, so it never films itself, and a camera that fails to open is skipped.</p>
+  </div>
+</section>
+
+<section id="privacy">
+  <div class="wrap split">
+    <div>
+      <p class="eyebrow">Private by design</p>
+      <h2>Your camera never leaves your computer</h2>
+      <p class="lead">All models run locally through OpenCV on the CPU. There is no account, no upload, no telemetry and no generative AI. The ONNX models are part of the repository.</p>
+    </div>
+    <ul class="ticks">
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span><strong>Fully offline.</strong> Works without a network connection.</span></li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span><strong>Up to 3 people</strong> tracked at once, each with their own face events and laser eyes.</span></li>
+      <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span><strong>Tunable.</strong> Calm mode, gaze calibration, a mesh debug view and timing readout with <kbd>D</kbd>.</span></li>
+    </ul>
+  </div>
+</section>
+
+<section id="start">
+  <div class="wrap">
+    <p class="eyebrow">Get started</p>
+    <h2>Up and running in a minute</h2>
+    <p class="lead">You need Java 25 and Maven. Tested on Windows 11; Linux and macOS libraries are included but untested.</p>
+    <div class="code"><pre id="c1"><span class="c"># get the code (models are included)</span>
+git clone https://github.com/JohannesRabauer/gesturefx.git
+cd gesturefx
+
+<span class="c"># start with your default camera</span>
+mvn exec:java
+
+<span class="c"># or pick another camera</span>
+mvn exec:java -Dexec.args="1"</pre><button class="copy" data-target="c1" type="button">COPY</button></div>
+    <p class="note">Optional, for the virtual camera on Windows 11 (build tools and one admin prompt):</p>
+    <div class="code"><pre id="c2">.\tools\setup-vcam.ps1</pre><button class="copy" data-target="c2" type="button">COPY</button></div>
+
+    <table class="keys">
+      <thead><tr><th scope="col">KEY</th><th scope="col">ACTION</th></tr></thead>
+      <tbody>
+        <tr><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></td><td>Gesture group: HAPPY, HERO, DRAW (press again to switch hand tracking off)</td></tr>
+        <tr><td><kbd>4</kbd> <kbd>5</kbd> <kbd>6</kbd></td><td>Face effects, tracking overlay, gesture guide</td></tr>
+        <tr><td><kbd>V</kbd></td><td>Virtual camera on / off</td></tr>
+        <tr><td><kbd>K</kbd></td><td>Next camera</td></tr>
+        <tr><td><kbd>P</kbd></td><td>How many people to track (1 to 3)</td></tr>
+        <tr><td><kbd>C</kbd> <kbd>M</kbd> <kbd>H</kbd> <kbd>D</kbd></td><td>Calibrate gaze, calm mode, hide HUD, debug mesh and timing</td></tr>
+        <tr><td><kbd>Esc</kbd></td><td>Quit</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="faq">
+  <div class="wrap">
+    <p class="eyebrow">Questions</p>
+    <h2>Good to know</h2>
+    <div class="faq">
+      <details><summary>Does it work on macOS or Linux?</summary><p>The tracking, effects and HUD are plain Java and the Maven build picks the right native libraries for Linux and macOS. Only Windows 11 has been tested. The virtual camera uses a Python bridge there (v4l2loopback on Linux, the OBS Virtual Camera on macOS).</p></details>
+      <details><summary>Do I need a powerful computer?</summary><p>No GPU is needed. Tracking runs on the CPU. The picture always stays at a steady 30 fps; how often the tracking updates depends on your processor. Each additional person costs about 13 to 15 ms of face processing per frame; <kbd>P</kbd> limits how many are tracked.</p></details>
+      <details><summary>Is anything sent to a server?</summary><p>No. Models and tracking run locally and nothing is uploaded.</p></details>
+      <details><summary>Why do my written words look mirrored to others?</summary><p>Your own preview is a mirror view. Start with <code>-Dgesturefx.vcamMirror=true</code> to mirror the virtual camera output as well, so text reads correctly for everyone.</p></details>
+      <details><summary>Why does registering the virtual camera need admin rights?</summary><p>Windows' camera service runs as a system account and can only see machine-wide COM registrations. The script writes one registry key and can remove it again with <code>-Remove</code>.</p></details>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>GestureFX · Java 25 · OpenCV · ONNX models run locally</span>
+    <span><a href="https://github.com/JohannesRabauer/gesturefx">Source on GitHub</a> · <a href="https://github.com/JohannesRabauer/gesturefx/blob/main/README.md">Documentation</a></span>
+  </div>
+</footer>
+<script src="app.js"></script>
+</body>
+</html>
