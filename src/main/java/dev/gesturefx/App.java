@@ -99,6 +99,8 @@ public final class App {
 
     private final VirtualCamera vcam = new VirtualCamera();
     private volatile int camSwitched = -1;  // capture thread result: opened index, or -2-index when it failed
+    private final java.util.concurrent.atomic.AtomicReference<VideoCapture> camReady = new java.util.concurrent.atomic.AtomicReference<>();
+    private volatile boolean camBusy;      // a camera is being tested in the background
     private volatile boolean camNext;       // key K: switch to the next camera
     private volatile int camRequest = -1;  // capture thread: open this camera index next
     private volatile boolean vcamWanted;   // key V: publish the video (effects, no overlay) as a virtual webcam
@@ -236,6 +238,38 @@ public final class App {
     private static final boolean STATS = Boolean.getBoolean("gesturefx.stats");
     private static final double RUN_SECONDS = Double.parseDouble(System.getProperty("gesturefx.runSeconds", "0")); // test flag: quit after n seconds
 
+    /** Opens a camera on its own thread and only offers it when it delivers a picture; some devices open but stay black. */
+    private void openCamera(int index) {
+        VideoCapture next = null;
+        boolean ok = false;
+        try {
+            next = new VideoCapture(index, CameraList.api());
+            if (next.isOpened()) {
+                next.set(CAP_PROP_FRAME_WIDTH, 1280);
+                next.set(CAP_PROP_FRAME_HEIGHT, 720);
+                Mat m = new Mat();
+                long end = System.nanoTime() + 3_000_000_000L;
+                while (System.nanoTime() < end && !ok) {
+                    ok = next.read(m) && !m.empty();
+                    if (!ok) Thread.sleep(50);
+                }
+                m.close();
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (RuntimeException e) {
+            ok = false;
+        }
+        if (ok) {
+            camSwitched = index;
+            camReady.set(next);
+        } else {
+            if (next != null) next.release();
+            camSwitched = -2 - index;
+        }
+        camBusy = false;
+    }
+
     private void captureLoop(VideoCapture firstCap, Mat still, double srcFps) {
         VideoCapture cap = firstCap;
         long seq = 0, nextNs = System.nanoTime();
@@ -252,20 +286,18 @@ public final class App {
         }
         while (running) {
             int req = camRequest;
-            if (req >= 0 && still == null && cap != null && srcFps == 0) { // live camera: switch without restarting
+            if (req >= 0 && !camBusy && still == null && cap != null && srcFps == 0) { // live camera: try the new one aside
                 camRequest = -1;
-                VideoCapture next = new VideoCapture(req, CameraList.api());
-                if (next.isOpened()) {
-                    next.set(CAP_PROP_FRAME_WIDTH, 1280);
-                    next.set(CAP_PROP_FRAME_HEIGHT, 720);
-                    VideoCapture old = cap;
-                    cap = next;
-                    old.release();
-                    camSwitched = req;
-                } else {
-                    next.release();
-                    camSwitched = -2 - req; // failed: encoded negative
-                }
+                camBusy = true;
+                Thread opener = new Thread(() -> openCamera(req), "gesturefx-camera-open");
+                opener.setDaemon(true);
+                opener.start();
+            }
+            VideoCapture ready = camReady.getAndSet(null);
+            if (ready != null) { // only cameras that really delivered a frame get here
+                VideoCapture old = cap;
+                cap = ready;
+                old.release();
             }
             try (PointerScope scope = new PointerScope()) {
                 byte[] data;
@@ -397,7 +429,7 @@ public final class App {
             boolean wasLaser = false, clearLatched = false, vcamActive = false;
             int vcamW = 0, vcamH = 0;
             List<CameraList.Cam> cams = source == null ? CameraList.list(camera) : List.of();
-            int curCam = camera;
+            int curCam = camera, activeCam = camera; // curCam: cursor of the K cycle, activeCam: camera that delivers frames
             double clearHold = 0;
             double[] penGrace = new double[HandSlots.N];
             GestureMode lastMode = GestureMode.HAPPY;
@@ -656,13 +688,19 @@ public final class App {
                     // camera switching (key K): next camera in the list, without our own virtual camera
                     if (camNext) {
                         camNext = false;
-                        if (cams.size() < 2) log.add(EventLog.Kind.GESTURE, cams.isEmpty() ? "NO CAMERA LIST" : "ONLY ONE CAMERA", t);
+                        if (camBusy) log.add(EventLog.Kind.GESTURE, "CAMERA SWITCH IN PROGRESS", t);
+                        else if (cams.size() < 2) log.add(EventLog.Kind.GESTURE, cams.isEmpty() ? "NO CAMERA LIST" : "ONLY ONE CAMERA", t);
                         else {
                             int pos = 0;
                             for (int i = 0; i < cams.size(); i++) if (cams.get(i).index() == curCam) pos = i;
                             CameraList.Cam nx = cams.get((pos + 1) % cams.size());
-                            camRequest = nx.index();
-                            log.add(EventLog.Kind.GESTURE, "CAMERA: " + nx.name().toUpperCase() + " ...", t);
+                            if (nx.index() == activeCam) { // back at the running camera: nothing to open
+                                curCam = activeCam;
+                                log.add(EventLog.Kind.GESTURE, "CAMERA: " + nx.name().toUpperCase(), t);
+                            } else {
+                                camRequest = nx.index();
+                                log.add(EventLog.Kind.GESTURE, "CAMERA: " + nx.name().toUpperCase() + " ...", t);
+                            }
                         }
                     }
                     int sw = camSwitched;
@@ -670,7 +708,7 @@ public final class App {
                         camSwitched = -1;
                         if (Boolean.getBoolean("gesturefx.debug")) System.out.println("[camera] switched result " + sw + " of " + cams);
                         if (sw >= 0) {
-                            curCam = sw;
+                            curCam = activeCam = sw;
                             String nm = "CAMERA " + sw;
                             for (CameraList.Cam cc : cams) if (cc.index() == sw) nm = cc.name();
                             log.add(EventLog.Kind.GESTURE, "CAMERA: " + nm.toUpperCase(), t);
