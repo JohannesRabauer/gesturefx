@@ -107,6 +107,11 @@ public final class EffectManager {
         MoreEffects.ring(c, x, y, 20, 650, new Color(255, 90, 90));
     }
 
+    /** Adds a ready-made particle (used by the music mode for note sparkles). */
+    public void spawn(Particle p) {
+        particles.add(p);
+    }
+
     /** Advance particles, ink and shake once per frame, after all hand/face/laser calls. */
     public void step(double dt) {
         clock += dt;

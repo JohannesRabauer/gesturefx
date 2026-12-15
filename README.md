@@ -5,6 +5,8 @@ finger, flaming fists, a laser from a finger gun, laser eyes, a Hulk-smash clap,
 locally on your computer (no cloud, no generative AI), and the result can show up as a normal webcam in Teams, Zoom and
 Meet.
 
+<p align="center"><img src="docs/img/webcam-laser.jpg" alt="A person on a webcam making a finger gun, with laser beams from the eyes and fingertip" width="96%"></p>
+
 <p align="center"><img src="docs/img/laser-eyes.png" alt="Laser eyes effect" width="32%"> <img src="docs/img/rainbow.png" alt="Rainbow palm effect" width="32%"> <img src="docs/img/hearts.png" alt="Hearts effect" width="32%"></p>
 
 **Contents:** [Quick start](#quick-start) · [What it does](#what-it-does) · [Controls](#controls) · [Virtual camera](#virtual-camera-teams--zoom--meet) · [Other systems](#other-operating-systems) · [How it works](#how-it-works) · [Reference](#reference)
@@ -19,11 +21,11 @@ mvn exec:java                      # default camera
 mvn exec:java -Dexec.args="1"      # or camera 1 (press K in the app to switch cameras)
 ```
 
-Click the window and press `1`, `2` or `3` to pick a gesture group, then show a gesture to the camera. Press `6` for an
+Click the window and press `1`, `2`, `3` or `4` to pick a gesture group, then show a gesture to the camera. Press `7` for an
 on-screen guide of every gesture.
 
 ## What it does
-Three groups. Only the selected group is recognised, which keeps recognition clean: look-alike hand shapes (fist and
+Four groups. Only the selected group is recognised, which keeps recognition clean: look-alike hand shapes (fist and
 thumbs up, pointing and finger gun) are told apart by the group. Both hands gesture independently.
 
 | Group | Gesture | Effect |
@@ -40,18 +42,22 @@ thumbs up, pointing and finger gun) are told apart by the group. Both hands gest
 | | Two fingers | eraser |
 | | Thumbs up | next ink colour |
 | | Both open palms held 3 s | clear everything |
+| **MUSIC** (`4`) | Right hand | **synth**: height = note (A minor pentatonic, so it always sounds good), fingers = chord (1 note, 2 + fifth, 3 minor chord, 4 full chord, fist = quiet), left/right = brightness and stereo |
+| | Left hand | **drums**: fingers switch layers on (1 kick, 2 + snare, 3 + hats, 4 + clap and open hat, 5 with thumb + bass), height = tempo, fist stops |
+| | Key `T` | **teacher**: glowing targets show where to hold your fingers and how many to raise, step by step along a short melody, and what to show the drum hand |
 
 Face events work alongside: wink, big smile, mouth open (rainbow breath), eyebrows up, surprise, mood changes and looking
 away. Drawings stay on screen until you erase or clear them. The pictures above and on the
-[project page](docs/index.html) are rendered by the app's own effect engine (`FxBench docs`), not photos of a person.
+[project page](docs/index.html) (except the webcam shot, an AI-generated stand-in photo with the app's real effects drawn over it by `FxBench photo`) are rendered by the app's own effect engine (`FxBench docs`).
 
 ## Controls
 | Key / button | Action |
 |---|---|
-| `1` `2` `3` | gesture group HAPPY / HERO / DRAW (press again to switch hand tracking off) |
-| `4` / FACE | face effects and face events (paused in HERO; the dashboard keeps analysing the face) |
-| `5` / OVERLAY | hand skeleton, face outlines and brackets drawn on the video |
-| `6` or `G` / GUIDE | the gesture guide (what every gesture does) |
+| `1` `2` `3` `4` | gesture group HAPPY / HERO / DRAW / MUSIC (press again to switch hand tracking off) |
+| `5` / FACE | face effects and face events (paused in HERO; the dashboard keeps analysing the face) |
+| `6` / OVERLAY | hand skeleton, face outlines and brackets drawn on the video |
+| `7` or `G` / GUIDE | the gesture guide (what every gesture does) |
+| `T` | MUSIC: show / hide the teacher (where to hold your fingers) |
 | `V` | virtual camera on / off |
 | `K` | switch to the next camera |
 | `P` | most people tracked at once (1-3, default 3: only the people actually present cost time) |
@@ -158,6 +164,23 @@ Press `D` to show a smoothed per-stage line under the HUD chips: camera read, ha
 of frames in which the palm detector ran (`PALM`). Hands and face run in parallel, so the frame time is roughly
 CAM + max(HAND, FACE) + FX. `TrackBench` (`mvn exec:java -Dexec.mainClass=dev.gesturefx.TrackBench -Dexec.args="models image|cam:0 30"`)
 compares both hand paths on a still image or camera frame.
+
+### MUSIC details
+Sound is generated live by a small built-in synth and drum machine (`dev.gesturefx.music`, plain `javax.sound`, no samples
+and no extra libraries). The screen is split down the middle: the right half is the synth, the left half the drums. Notes
+come from an A minor pentatonic scale over two octaves (A3 to A5), so any note you land on fits the others. Chords are
+stacked in scale steps (1 note, + fifth, minor triad, + octave), the synth has detuned band-limited saws, a low-pass filter
+(brightness follows the hand's left/right position) and a ping-pong delay. The drums run a 16-step groove whose layers the
+fingers of the left hand switch on; the bass plays the tonic, a fifth, a minor third and a fourth of A.
+* The picture shows a note ladder, the chord under your fingertips, the 16 steps of the beat and the BPM. `T` adds the
+  teacher: a glowing target walks along a 12-note melody, showing the note and how many fingers to raise, and the left side
+  cues the drum layers one by one.
+* `-Dgesturefx.volume=0.8` sets the master volume. Without an audio output the group still works (visuals only) and the
+  log says `NO AUDIO OUTPUT`.
+* The sound goes to your speakers, not into the virtual camera. To send it into a call, route it with your audio tool of
+  choice (the app plays on the default output).
+* `java -cp target/classes dev.gesturefx.music.MusicTest song.wav` renders a short song to a WAV file without a sound card
+  and checks levels, note pitches and the sequencer timing.
 
 ### HERO details
 **Finger laser.** Show the finger gun (index + thumb out): a laser beam runs from the fingertip along the finger to the edge

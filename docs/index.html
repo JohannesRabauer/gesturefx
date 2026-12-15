@@ -6,6 +6,7 @@
 <title>GestureFX: turn your hands and face into live effects</title>
 <meta name="description" content="GestureFX turns hand gestures and face tracking into real-time particle effects: hearts, flaming fists, finger-gun lasers, laser eyes, Hulk smash and drawing in the air. Runs fully locally and shows up as a webcam in Teams and Zoom.">
 <meta name="theme-color" content="#0d1117">
+<meta property="og:image" content="https://johannesrabauer.github.io/gesturefx/img/webcam-laser.jpg">
 <meta property="og:title" content="GestureFX: your hands and face as live effects">
 <meta property="og:description" content="Real-time gesture and face effects for your webcam. Fully local, no cloud, with a built-in Windows 11 virtual camera for Teams and Zoom.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -44,7 +45,8 @@
       </ul>
     </div>
     <div class="stack" data-rotator aria-label="Example effects">
-      <figure class="hud on" style="margin:0"><span class="tag"><i></i>LIVE</span><img src="img/laser-eyes.png" width="960" height="540" alt="Two red laser beams from the eyes with impact sparks"></figure>
+      <figure class="hud on" style="margin:0"><span class="tag"><i></i>LIVE</span><img src="img/webcam-laser.jpg" width="1672" height="941" alt="A person on a webcam making a finger gun, with red laser beams from their eyes and a blue beam from their fingertip"></figure>
+      <figure class="hud" style="margin:0"><span class="tag"><i></i>LIVE</span><img src="img/laser-eyes.png" width="960" height="540" alt="Two red laser beams from the eyes with impact sparks"></figure>
       <figure class="hud" style="margin:0"><span class="tag"><i></i>LIVE</span><img src="img/rainbow.png" width="960" height="540" alt="A large rainbow wave expanding across the picture"></figure>
       <figure class="hud" style="margin:0"><span class="tag"><i></i>LIVE</span><img src="img/hearts.png" width="960" height="540" alt="Pink and red glowing hearts floating on a dark background"></figure>
       <figure class="hud" style="margin:0"><span class="tag"><i></i>LIVE</span><img src="img/hulk-smash.png" width="960" height="540" alt="A green shockwave with flying rubble"></figure>
@@ -55,13 +57,14 @@
 <section id="effects">
   <div class="wrap">
     <p class="eyebrow">Effects</p>
-    <h2>Three groups, ten tricks</h2>
-    <p class="lead">Only the selected group is recognised, which keeps gestures clean: a fist stays a fist and a pointing finger stays a pointing finger. Switch groups with the keys <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>. Both hands work independently.</p>
+    <h2>Four groups, a dozen tricks</h2>
+    <p class="lead">Only the selected group is recognised, which keeps gestures clean: a fist stays a fist and a pointing finger stays a pointing finger. Switch groups with the keys <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd>. Both hands work independently.</p>
     <div class="tabs" role="group" aria-label="Filter effects by group">
       <button class="tab" aria-pressed="true" data-filter="all">ALL</button>
       <button class="tab" aria-pressed="false" data-filter="HAPPY"><span class="k">1</span>HAPPY</button>
       <button class="tab" aria-pressed="false" data-filter="HERO"><span class="k">2</span>HERO</button>
       <button class="tab" aria-pressed="false" data-filter="DRAW"><span class="k">3</span>DRAW</button>
+      <button class="tab" aria-pressed="false" data-filter="MUSIC"><span class="k">4</span>MUSIC</button>
     </div>
     <div class="cards">
         <article class="card reveal" data-group="HAPPY">
@@ -104,8 +107,12 @@
           <img src="img/ink.png" width="960" height="540" loading="lazy" alt="Neon strokes drawn in the air">
           <div class="body"><span class="grp">DRAW</span><h3>Draw in the air</h3><p class="how">Point to write; the closer your finger is to the camera, the thicker the line. Two fingers erase, a thumbs up changes colour, both palms held for 3 s clear everything.</p></div>
         </article>
+        <article class="card reveal" data-group="MUSIC">
+          <img src="img/music.png" width="960" height="540" loading="lazy" alt="Note ladder on the right, drum layers and a 16-step beat grid on the left, glowing targets showing where to hold your fingers">
+          <div class="body"><span class="grp">MUSIC</span><h3>Play a synth and drums</h3><p class="how">Right hand: height is the note, raised fingers build a chord. Left hand: fingers add kick, snare, hats, clap and bass, height sets the tempo. Press T and a teacher shows where to hold your fingers.</p></div>
+        </article>
     </div>
-    <p class="note">The pictures are rendered by the app's own effect engine on a plain backdrop, not photos of a person.</p>
+    <p class="note">The effect pictures are rendered by the app's own effect engine on a plain backdrop. The webcam shot at the top is an AI-generated stand-in photo with the app's real laser effects drawn over it.</p>
   </div>
 </section>
 
@@ -183,8 +190,9 @@ mvn exec:java -Dexec.args="1"</pre><button class="copy" data-target="c1" type="b
     <table class="keys">
       <thead><tr><th scope="col">KEY</th><th scope="col">ACTION</th></tr></thead>
       <tbody>
-        <tr><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></td><td>Gesture group: HAPPY, HERO, DRAW (press again to switch hand tracking off)</td></tr>
-        <tr><td><kbd>4</kbd> <kbd>5</kbd> <kbd>6</kbd></td><td>Face effects, tracking overlay, gesture guide</td></tr>
+        <tr><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td><td>Gesture group: HAPPY, HERO, DRAW, MUSIC (press again to switch hand tracking off)</td></tr>
+        <tr><td><kbd>5</kbd> <kbd>6</kbd> <kbd>7</kbd></td><td>Face effects, tracking overlay, gesture guide</td></tr>
+        <tr><td><kbd>T</kbd></td><td>MUSIC: the teacher that shows where to hold your fingers</td></tr>
         <tr><td><kbd>V</kbd></td><td>Virtual camera on / off</td></tr>
         <tr><td><kbd>K</kbd></td><td>Next camera</td></tr>
         <tr><td><kbd>P</kbd></td><td>How many people to track (1 to 3)</td></tr>

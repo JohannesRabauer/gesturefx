@@ -32,6 +32,19 @@ public final class GestureRecognizer {
     private final double[] score = new double[4];
     private boolean thumbOut, thumbUp, pinch;
 
+    /** Fingers (index..pinky) that were extended at the last {@link #classify}; index 0 = index finger. */
+    public boolean[] extended() { return ext.clone(); }
+
+    /** Number of extended fingers among index, middle, ring and pinky at the last {@link #classify}. */
+    public int fingersUp() {
+        int n = 0;
+        for (boolean e : ext) if (e) n++;
+        return n;
+    }
+
+    /** True when the thumb stuck out at the last {@link #classify}. */
+    public boolean thumbOut() { return thumbOut; }
+
     public void reset() {
         java.util.Arrays.fill(ext, false);
         thumbOut = thumbUp = pinch = false;

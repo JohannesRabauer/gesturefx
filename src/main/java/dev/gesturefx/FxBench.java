@@ -226,6 +226,35 @@ public final class FxBench {
 
     public static void main(String[] a) throws Exception {
         String mode = a[0];
+        if (mode.equals("photo")) { // website: laser eyes + finger-gun beam over a photo; args: in.png out.png
+            BufferedImage in = ImageIO.read(new File(a[1]));
+            int w = in.getWidth(), h = in.getHeight();
+            EffectManager fx = new EffectManager(7);
+            Face f = new Face();
+            f.hasMesh = true;
+            f.x[IRIS_R] = 795; f.y[IRIS_R] = 352; f.x[IRIS_L] = 952; f.y[IRIS_L] = 326;
+            f.x[EYE_R_OUT] = 755; f.y[EYE_R_OUT] = 352; f.x[EYE_L_OUT] = 990; f.y[EYE_L_OUT] = 322;
+            f.x[FOREHEAD] = 880; f.y[FOREHEAD] = 200; f.x[CHIN] = 890; f.y[CHIN] = 600;
+            f.x[LIP_TOP] = 890; f.y[LIP_TOP] = 485; f.x[LIP_BOT] = 890; f.y[LIP_BOT] = 505;
+            for (int k = 0; k < FACE_OVAL.length; k++) {
+                double ang = Math.PI * 2 * k / FACE_OVAL.length;
+                f.x[FACE_OVAL[k]] = 885 + Math.sin(ang) * 170; f.y[FACE_OVAL[k]] = 400 - Math.cos(ang) * 230;
+            }
+            double dt = 1 / 30.0;
+            for (int i = 0; i <= 24; i++) {
+                fx.updateLaser(0, true, f, new boolean[] {true, true}, w * 0.97, h * 0.62, dt, w, h);
+                fx.gunLaser(1, true, 205, 578, -1, -0.12, dt, w, h);
+                fx.step(dt);
+            }
+            BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+            Graphics2D g = out.createGraphics();
+            g.drawImage(in, 0, 0, null);
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            fx.render(g);
+            g.dispose();
+            ImageIO.write(out, "png", new File(a[2]));
+            return;
+        }
         if (mode.equals("bench")) {
             int w = 1280, h = 720;
             for (int pass = 0; pass < 2; pass++) {  // pass 0 warms the JIT, pass 1 reports
@@ -294,6 +323,25 @@ public final class FxBench {
                 {"hearts", gesture(Gesture.LOVE), 1.2}, {"fire", gesture(Gesture.FIST), 1.2}, {"fireworks", gesture(Gesture.ROCK), 0.45},
                 {"confetti", gesture(Gesture.THUMBS_UP), 1.2}, {"stars", gesture(Gesture.PEACE), 1.2}, {"rainbow", rainbow(), 1.0},
                 {"laser-eyes", laser(), 0.8}, {"finger-gun", shot(), 0.8}, {"hulk-smash", smash(), 0.22}, {"ink", ink(3), 3.0}};
+            { // the MUSIC group: ladder, chord cursor, beat grid and the teacher
+                dev.gesturefx.music.MusicStage ms = new dev.gesturefx.music.MusicStage();
+                int W = 960, H = 540;
+                ms.preview(6, 3, W * 0.78, H * 0.80 - (6.5 / 11.0) * H * 0.65, 4, 112, 5, W * 0.2, H * 0.45, true, 5);
+                EffectManager fx = new EffectManager(3);
+                for (int i = 0; i < 18; i++) {
+                    dev.gesturefx.fx.Particle p = new dev.gesturefx.fx.Particle();
+                    p.shape = dev.gesturefx.fx.Particle.Shape.STAR;
+                    p.x = W * 0.78 + Math.cos(i) * (6 + i * 3); p.y = H * 0.40 - i * 5; p.maxLife = p.life = 0.6; p.size = 8 + i % 5 * 2; p.color = java.awt.Color.getHSBColor(0.5f + 0.03f * i, 0.6f, 1f);
+                    fx.spawn(p);
+                }
+                BufferedImage img = background(W, H);
+                Graphics2D g = img.createGraphics();
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                fx.render(g);
+                ms.render(g, W, H);
+                g.dispose();
+                ImageIO.write(img, "png", new File(dir, "music.png"));
+            }
             for (Object[] sh : shots) ImageIO.write(run((Scene) sh[1], 960, 540, 30, (Double) sh[2], 7), "png", new File(dir, sh[0] + ".png"));
             return;
         }

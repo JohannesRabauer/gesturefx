@@ -17,7 +17,10 @@ public enum GestureMode {
     HERO("HERO", "FIST = FLAMES  /  FINGER GUN = LASER  /  HAND ON HEAD = LASER EYES  /  CLAP = SMASH",
         EnumSet.of(FIST, FINGER_GUN), Map.of(THUMBS_UP, FIST)),
     DRAW("DRAW", "POINT = WRITE  /  2 FINGERS = ERASE  /  THUMB UP = NEW COLOR  /  BOTH PALMS 3 S = CLEAR",
-        EnumSet.of(POINT, PEACE, THUMBS_UP, OPEN_PALM), Map.of(FINGER_GUN, POINT));
+        EnumSet.of(POINT, PEACE, THUMBS_UP, OPEN_PALM), Map.of(FINGER_GUN, POINT)),
+    /** Instruments: the music stage reads finger counts and heights itself; the classifier result is not used. */
+    MUSIC("MUSIC", "RIGHT HAND = SYNTH  /  HEIGHT = NOTE  /  FINGERS = CHORD  /  LEFT HAND = DRUMS  /  FINGERS = BEAT  /  HEIGHT = TEMPO  /  [T] DEMO",
+        EnumSet.of(POINT, PEACE, OPEN_PALM, FIST), Map.of());
 
     public final String label, hint;
     private final Set<Gesture> allowed;

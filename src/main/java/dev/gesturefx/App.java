@@ -17,6 +17,7 @@ import dev.gesturefx.gesture.ClapDetector;
 import dev.gesturefx.gesture.Gesture;
 import dev.gesturefx.gesture.GestureRecognizer;
 import dev.gesturefx.gesture.GestureMode;
+import dev.gesturefx.music.MusicStage;
 import dev.gesturefx.output.VirtualCamera;
 import dev.gesturefx.gesture.HandSlots;
 import dev.gesturefx.gesture.HeadTouch;
@@ -101,6 +102,8 @@ public final class App {
     private volatile int camSwitched = -1;  // capture thread result: opened index, or -2-index when it failed
     private final java.util.concurrent.atomic.AtomicReference<VideoCapture> camReady = new java.util.concurrent.atomic.AtomicReference<>();
     private volatile boolean camBusy;      // a camera is being tested in the background
+    private final MusicStage music = new MusicStage();
+    private volatile boolean musicDemoToggle; // key T: the MUSIC teacher
     private volatile boolean camNext;       // key K: switch to the next camera
     private volatile int camRequest = -1;  // capture thread: open this camera index next
     private volatile boolean vcamWanted;   // key V: publish the video (effects, no overlay) as a virtual webcam
@@ -188,7 +191,9 @@ public final class App {
                     case KeyEvent.VK_3 -> toggle(2);
                     case KeyEvent.VK_4 -> toggle(3);
                     case KeyEvent.VK_5 -> toggle(4);
-                    case KeyEvent.VK_6, KeyEvent.VK_7, KeyEvent.VK_G -> toggle(5);
+                    case KeyEvent.VK_6 -> toggle(5);
+                    case KeyEvent.VK_7, KeyEvent.VK_G -> toggle(6);
+                    case KeyEvent.VK_T -> musicDemoToggle = true;
                     default -> { }
                 }
             }
@@ -208,10 +213,10 @@ public final class App {
 
     private void toggle(int button) {
         switch (button) {
-            case 0, 1, 2 -> mode = mode == GestureMode.values()[button] ? null : GestureMode.values()[button];
-            case 3 -> faceOn = !faceOn;
-            case 4 -> overlayOn = !overlayOn;
-            case 5 -> { guideOn = !guideOn; guideTouched = true; }
+            case 0, 1, 2, 3 -> mode = mode == GestureMode.values()[button] ? null : GestureMode.values()[button];
+            case 4 -> faceOn = !faceOn;
+            case 5 -> overlayOn = !overlayOn;
+            case 6 -> { guideOn = !guideOn; guideTouched = true; }
             default -> { }
         }
     }
@@ -426,7 +431,7 @@ public final class App {
             Gesture[] lastLogged = new Gesture[HandSlots.N];
             java.util.Arrays.fill(lastLogged, Gesture.NONE);
             int lastPeople = 1;
-            boolean wasLaser = false, clearLatched = false, vcamActive = false;
+            boolean wasLaser = false, clearLatched = false, vcamActive = false, audioWarned = false;
             int vcamW = 0, vcamH = 0;
             List<CameraList.Cam> cams = source == null ? CameraList.list(camera) : List.of();
             int curCam = camera, activeCam = camera; // curCam: cursor of the K cycle, activeCam: camera that delivers frames
@@ -472,6 +477,7 @@ public final class App {
                         java.util.Arrays.fill(eyesOn, false);
                         fx.penOff();
                         log.add(EventLog.Kind.GESTURE, md == null ? "HANDS OFF" : "GROUP: " + md.label, t);
+                        if (lastMode == GestureMode.MUSIC) music.silence(); // leaving the instruments: no hanging notes
                         lastMode = md;
                     }
 
@@ -590,6 +596,19 @@ public final class App {
                     } else {
                         clearHold = 0;
                     }
+                    if (md == GestureMode.MUSIC) {
+                        if (musicDemoToggle) {
+                            musicDemoToggle = false;
+                            music.toggleDemo();
+                            log.add(EventLog.Kind.GESTURE, music.demoOn() ? "MUSIC DEMO ON" : "MUSIC DEMO OFF", t);
+                        }
+                        boolean audioWas = music.audioOk();
+                        music.update(handSlots, w, h, updDt, fx);
+                        if (!audioWas && !music.audioOk() && !audioWarned) {
+                            audioWarned = true;
+                            log.add(EventLog.Kind.GESTURE, "NO AUDIO OUTPUT: VISUALS ONLY", t);
+                        }
+                    }
                     if (md == GestureMode.HAPPY || md == GestureMode.HERO) {
                         for (int i = 0; i < HandSlots.N; i++) {
                             HandSlots.Slot sl = handSlots.slots[i];
@@ -680,6 +699,7 @@ public final class App {
                         }
                     }
                     fx.render(g2);
+                    if (md == GestureMode.MUSIC) music.render(g2, w, h);
                     if (overlay_on) {
                         drawHands(g2, hands);
                     }
@@ -744,7 +764,7 @@ public final class App {
                     msFx = smooth(msFx, (System.nanoTime() - tFx) / 1e6);
                     String timing = !debug ? null : String.format("CAM %.0f  HAND %.0f  FACE %.0f  FX %.0f MS  PALM %.0f%%  |  SHOW %.0f  TRACK %.0f FPS  OVERLAY AGE %.0f MS",
                         msCam, msHand, msFace, msFx, handTracker.palmRunRatio() * 100, fps, trackFps, latency);
-                    Hud.Info info = new Hud.Info(fps, latency, hands.size(), gestureLabel(handSlots), t, calm, md == null ? -1 : md.ordinal(), face_on, overlay_on, guideOn, md == null ? "HANDS OFF  /  PICK A GROUP: KEYS 1-3" : md.hint, vcam.status(), ppl, crowd.visible(), timing);
+                    Hud.Info info = new Hud.Info(fps, latency, hands.size(), gestureLabel(handSlots), t, calm, md == null ? -1 : md.ordinal(), face_on, overlay_on, guideOn, md == null ? "HANDS OFF  /  PICK A GROUP: KEYS 1-4" : md.hint, vcam.status(), ppl, crowd.visible(), timing);
                     shown = new Frame(img, snap, log.snapshot(), info, calm ? 0 : fx.shake()); // img is never touched again
                     SwingUtilities.invokeLater(panel::repaint);
                     statShow++;
@@ -777,6 +797,7 @@ public final class App {
         } finally {
             running = false;
             vcam.close();
+            music.close();
             if (eyeDiag != null) eyeDiag.close();
         }
     }

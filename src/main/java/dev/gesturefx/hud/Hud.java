@@ -38,8 +38,8 @@ public final class Hud {
         public boolean handsOn() { return mode >= 0; }
     }
 
-    /** Number of top-bar toggle buttons: 0-2 = gesture groups (radio), 3 = face, 4 = overlay, 5 = guide. */
-    public static final int BUTTONS = 6;
+    /** Number of top-bar toggle buttons: 0-3 = gesture groups (radio), 4 = face, 5 = overlay, 6 = guide. */
+    public static final int BUTTONS = 7;
     private final java.awt.geom.Rectangle2D.Double[] buttonRects = new java.awt.geom.Rectangle2D.Double[BUTTONS];
     private volatile int hover = -1;
     private volatile boolean buttonsShown;
@@ -116,9 +116,9 @@ public final class Hud {
         x += 15 * s + g.getFontMetrics().stringWidth("LIVE") + 22 * s;
 
         // toggle buttons: [1] HANDS  [2] FACE  [3] OVERLAY, each with an explicit ON / OFF word
-        String[] names = {"HAPPY", "HERO", "DRAW", "FACE", "OVERLAY", "GUIDE"};
-        boolean[] on = {info.mode() == 0, info.mode() == 1, info.mode() == 2, info.faceOn(), info.overlayOn(), info.guideOn()};
-        Color[] accent = {Theme.MAGENTA, Theme.ALERT, Theme.PRIMARY, new Color(180, 140, 255), Theme.CYAN, Theme.FG};
+        String[] names = {"HAPPY", "HERO", "DRAW", "MUSIC", "FACE", "OVERLAY", "GUIDE"};
+        boolean[] on = {info.mode() == 0, info.mode() == 1, info.mode() == 2, info.mode() == 3, info.faceOn(), info.overlayOn(), info.guideOn()};
+        Color[] accent = {Theme.MAGENTA, Theme.ALERT, Theme.PRIMARY, Theme.AMBER, new Color(180, 140, 255), Theme.CYAN, Theme.FG};
         g.setFont(Theme.label(13 * s));
         FontMetrics fm = g.getFontMetrics();
         double bx = x, bh = 28 * s, by = 17 * s;
@@ -146,7 +146,7 @@ public final class Hud {
             g.setColor(on[i] ? accent[i] : Theme.MUTED);
             g.drawString(state, (float) (bx + bw - 12 * s - fm.stringWidth(state)), (float) (by + bh / 2 + 4.5 * s));
             bx += bw + 6 * s;
-            if (i == 2) bx += 8 * s; // visual gap between the gesture groups and the toggles
+            if (i == 3) bx += 8 * s; // visual gap between the gesture groups and the toggles
         }
         buttonsShown = true;
         double limit = bx + 4 * s;
@@ -415,8 +415,8 @@ public final class Hud {
 
     private record Entry(String name, String how, String effect, String match, int group) {}
 
-    private static final String[] GROUPS = {"HAPPY", "HERO", "DRAW"};
-    private static final Color[] GROUP_COLOR = {Theme.MAGENTA, Theme.ALERT, Theme.PRIMARY};
+    private static final String[] GROUPS = {"HAPPY", "HERO", "DRAW", "MUSIC"};
+    private static final Color[] GROUP_COLOR = {Theme.MAGENTA, Theme.ALERT, Theme.PRIMARY, Theme.AMBER};
 
     private static final Entry[] HAND_GUIDE = {
         new Entry("POINTING", "index finger out", "HEARTS FROM THE FINGER", "Pointing", 0),
@@ -433,7 +433,9 @@ public final class Hud {
         new Entry("POINT", "index finger out", "WRITE (INK STAYS)", "Pointing", 2),
         new Entry("TWO FINGERS", "index + middle up", "ERASER", "Peace", 2),
         new Entry("THUMBS UP", "fist, thumb up", "NEXT INK COLOR", "Thumbs up", 2),
-        new Entry("BOTH PALMS", "both hands open, hold 3 s", "CLEAR EVERYTHING", "Open palm", 2)};
+        new Entry("BOTH PALMS", "both hands open, hold 3 s", "CLEAR EVERYTHING", "Open palm", 2),
+        new Entry("RIGHT HAND", "height = note, fingers = chord", "SYNTH (A MINOR PENTATONIC)", "-", 3),
+        new Entry("LEFT HAND", "fingers = layers, height = tempo", "DRUMS: KICK / SNARE / HATS / CLAP / BASS", "-", 3)};
 
     private static final Entry[] FACE_GUIDE = {
         new Entry("BIG SMILE", "hold a wide smile", "SPARKLE HALO + HEARTS", "-", -1),
@@ -456,7 +458,7 @@ public final class Hud {
         panel(g, px, py, pw, ph, "GESTURE GUIDE", Theme.AMBER);
         g.setFont(Theme.label(12.5 * s));
         g.setColor(Theme.MUTED);
-        String close = "[6] OR [G] TO CLOSE";
+        String close = "[7] OR [G] TO CLOSE";
         g.drawString(close, (float) (px + pw - 14 * s - g.getFontMetrics().stringWidth(close)), (float) (py + 23 * s));
 
         double pad = 16 * s, colW = (pw - 3 * pad) / 2;
@@ -467,7 +469,7 @@ public final class Hud {
         double x = px + pad, y = py + 44 * s;
         g.setFont(Theme.label(12.5 * s));
         g.setColor(Theme.CYAN);
-        g.drawString("HAND GESTURES  /  ONE GROUP AT A TIME  /  KEYS 1-3", (float) x, (float) (y + 4 * s));
+        g.drawString("HAND GESTURES  /  ONE GROUP AT A TIME  /  KEYS 1-4", (float) x, (float) (y + 4 * s));
         double ry = y + 16 * s;
         int lastGroup = -1;
         for (Entry e : HAND_GUIDE) {
@@ -489,7 +491,7 @@ public final class Hud {
         double fx = px + 2 * pad + colW, fy = py + 44 * s;
         g.setFont(Theme.label(12.5 * s));
         g.setColor(new Color(180, 140, 255));
-        g.drawString("FACE  /  KEY 4  /  PAUSED IN HERO", (float) fx, (float) (fy + 4 * s));
+        g.drawString("FACE  /  KEY 5  /  PAUSED IN HERO", (float) fx, (float) (fy + 4 * s));
         double fry = fy + 18 * s, frh = Math.min(34 * s, rh);
         for (Entry e : FACE_GUIDE) {
             row(g, e, fx, fry, colW, frh, new Color(180, 140, 255), false, info.faceOn() ? 1f : 0.45f);
@@ -500,7 +502,7 @@ public final class Hud {
         g.setFont(Theme.label(12.5 * s));
         g.setColor(Theme.PRIMARY);
         g.drawString("CONTROLS", (float) fx, (float) cy);
-        String[][] keys = {{"1 2 3", "choose the gesture group (again = hands off)"}, {"4 5 6", "face effects / overlay / this guide"},
+        String[][] keys = {{"1 2 3 4", "choose the gesture group (again = hands off)"}, {"5 6 7", "face effects / overlay / this guide"}, {"T", "MUSIC: show / hide the teacher"}, {"K", "next camera"},
             {"P", "most people tracked at once (1-3, default 3)"}, {"V", "virtual camera for Teams / Zoom / OBS"}, {"C", "calibrate gaze (look at the centre)"}, {"D", "dense face-mesh dots"}, {"H", "hide the dashboard"}, {"M", "calm mode"}, {"ESC", "quit"}};
         g.setFont(Theme.font(13 * s));
         double ky = cy;
@@ -615,7 +617,7 @@ public final class Hud {
 
     private void hints(Graphics2D g, double cx, double y) {
         g.setFont(Theme.font(12 * s));
-        String t = "[1-3] GROUP  [4] FACE  [5] OVERLAY  [6] GUIDE  [P] PEOPLE  [V] VCAM  [K] CAMERA  [D] MESH DOTS  [H] HUD  [C] CALIBRATE  [M] CALM  [ESC] QUIT";
+        String t = "[1-4] GROUP  [5] FACE  [6] OVERLAY  [7] GUIDE  [P] PEOPLE  [V] VCAM  [K] CAMERA  [D] MESH DOTS  [H] HUD  [C] CALIBRATE  [M] CALM  [ESC] QUIT";
         double tw = g.getFontMetrics().stringWidth(t);
         g.setColor(new Color(13, 17, 23, 190));
         g.fill(new RoundRectangle2D.Double(cx - tw / 2 - 10 * s, y - 15 * s, tw + 20 * s, 21 * s, 8 * s, 8 * s));
