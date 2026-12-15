@@ -327,6 +327,7 @@ public final class FxBench {
                 dev.gesturefx.music.MusicStage ms = new dev.gesturefx.music.MusicStage();
                 int W = 960, H = 540;
                 ms.preview(6, 3, W * 0.78, H * 0.80 - (6.5 / 11.0) * H * 0.65, 4, 112, 5, W * 0.2, H * 0.45, true, 5);
+                ms.previewExtras(2, 0.3, true, 0.8);
                 EffectManager fx = new EffectManager(3);
                 for (int i = 0; i < 18; i++) {
                     dev.gesturefx.fx.Particle p = new dev.gesturefx.fx.Particle();

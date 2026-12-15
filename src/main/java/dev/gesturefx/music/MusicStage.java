@@ -20,8 +20,10 @@ import java.util.Random;
  * <li><b>Synth hand:</b> the height of the fingertips picks a note of an A-minor pentatonic scale over two octaves
  * (every note fits every other, so it always sounds good); the number of raised fingers builds a chord (1 = note,
  * 2 = + fifth, 3 = minor triad, 4 = + octave; a fist is silent); left/right changes brightness and stereo position.</li>
+ * thumb out plays the chord as an arpeggio in time with the beat; tilting the hand adds vibrato.</li>
  * <li><b>Drum hand:</b> the number of raised fingers switches drum layers on (1 kick, 2 + snare, 3 + hats, 4 + clap and
- * open hat, 5 = thumb too: + bass); the height sets the tempo; a fist stops the beat.</li>
+ * perc, 5 = thumb too: + bass); the height sets the tempo; the sideways position picks the style (house, boom bap, break,
+ * trap); a quick flick downwards plays a fill; tilting the hand adds swing; a fist stops the beat.</li>
  * </ul>
  * {@link #toggleDemo()} shows a teacher: glowing targets that walk along a short melody and tell you where to hold
  * your fingers and how many to raise.
@@ -44,15 +46,17 @@ public final class MusicStage {
     // lead state
     private int note = -1, fingers, candFingers, lastFingers;
     private double candTime, leadGrace, leadX, leadY, sparkle;
-    private boolean leadHere;
+    private boolean leadHere, arpOn;
+    private double vib, tiltLead;
     // drums state
-    private int level, candLevel;
+    private int level, candLevel, styleIdx = -1;
+    private double swing, vyEma, flickCool, fillFlash;
     private double drumCand, drumGrace, bpm = 100, drumY = -1, drumX = -1;
     // demo
     private boolean demo;
     private int target;
     private double hold, flash, demoClock, demoHits;
-    private double clock;
+    private double clock, leadDrawX;
 
     public boolean audioOk() { return audioOk; }
     public String audioError() { return synth.error(); }
@@ -79,6 +83,10 @@ public final class MusicStage {
     public void silence() {
         synth.setLead(SynthEngine.Lead.OFF);
         synth.setDrums(0, bpm);
+        arpOn = false;
+        vib = 0;
+        swing = 0;
+        vyEma = 0;
         note = -1;
         fingers = candFingers = 0;
         level = candLevel = 0;
@@ -92,6 +100,22 @@ public final class MusicStage {
     }
 
     public SynthEngine engine() { return synth; }
+
+    /** Pictures only: the extra gesture states. */
+    public void previewExtras(int style, double swing, boolean arp, double fill) {
+        this.styleIdx = style;
+        this.swing = swing;
+        this.arpOn = arp;
+        this.fillFlash = fill;
+        this.vib = 0.5;
+    }
+
+    /** Hand roll in degrees: 0 = fingers straight up, positive = tilted towards the right of the picture. */
+    static double tilt(Hand h) {
+        double dx = h.x[Hand.MIDDLE_MCP] - h.x[Hand.WRIST], dy = h.y[Hand.MIDDLE_MCP] - h.y[Hand.WRIST];
+        double a = Math.toDegrees(Math.atan2(dx, -dy));
+        return Math.abs(a) > 110 ? 0 : a;
+    }
 
     private int previewStep = -2;
 
@@ -162,6 +186,9 @@ public final class MusicStage {
             double p = (h * BOTTOM - sy) / (h * (BOTTOM - TOP)) * NOTES; // 0 .. NOTES in band units
             int idx = (int) Math.floor(Math.max(0, Math.min(NOTES - 0.001, p)));
             if (note < 0 || (p > note + 1 + 0.2 || p < note - 0.2)) note = idx; // hysteresis: a 20 % overlap on every band edge
+            tiltLead = tilt(hd);
+            vib = Math.max(0, Math.min(1, (Math.abs(tiltLead) - 12) / 40.0)) * 0.7; // semitones of vibrato
+            arpOn = sl.recognizer.thumbOut();
             leadHere = true;
             leadGrace = 0.18;
         } else if (leadGrace > 0) {
@@ -170,6 +197,8 @@ public final class MusicStage {
             leadHere = false;
             note = -1;
             fingers = candFingers = 0;
+            arpOn = false;
+            vib = 0;
         }
         boolean play = leadHere && fingers > 0 && note >= 0;
         if (!play) {
@@ -177,14 +206,25 @@ public final class MusicStage {
             return;
         }
         double[] f;
-        switch (Math.min(fingers, 4)) {
-            case 1 -> f = new double[] {stepHz(note)};
-            case 2 -> f = new double[] {stepHz(note), stepHz(note + 3)};
-            case 3 -> f = new double[] {stepHz(note), stepHz(note + 1), stepHz(note + 3)};
-            default -> f = new double[] {stepHz(note), stepHz(note + 1), stepHz(note + 3), stepHz(note + 5)};
+        if (arpOn) { // thumb out: the chord as a run, in time with the beat
+            int[] run = switch (Math.min(fingers, 4)) {
+                case 1 -> new int[] {0, 2, 4, 2};
+                case 2 -> new int[] {0, 3, 5, 3};
+                case 3 -> new int[] {0, 1, 3, 5, 3, 1};
+                default -> new int[] {0, 1, 3, 5, 6, 5, 3, 1};
+            };
+            f = new double[run.length];
+            for (int i = 0; i < run.length; i++) f[i] = stepHz(note + run[i]);
+        } else {
+            switch (Math.min(fingers, 4)) {
+                case 1 -> f = new double[] {stepHz(note)};
+                case 2 -> f = new double[] {stepHz(note), stepHz(note + 3)};
+                case 3 -> f = new double[] {stepHz(note), stepHz(note + 1), stepHz(note + 3)};
+                default -> f = new double[] {stepHz(note), stepHz(note + 1), stepHz(note + 3), stepHz(note + 5)};
+            }
         }
         double nx = Math.max(0, Math.min(1, (leadX / w - 0.5) / 0.5)); // 0 at the middle line .. 1 at the right edge
-        synth.setLead(new SynthEngine.Lead(f, 0.9, 0.25 + 0.75 * nx, (nx - 0.5) * 1.2));
+        synth.setLead(new SynthEngine.Lead(f, 0.9, 0.25 + 0.75 * nx, (nx - 0.5) * 1.2, arpOn, vib, arpOn ? 0.7 : 0.4));
         sparkle -= dt;
         if (sparkle <= 0 && fx != null) {
             sparkle = 0.045;
@@ -205,23 +245,48 @@ public final class MusicStage {
     }
 
     private void updateDrums(HandSlots.Slot sl, int w, int h, double dt) {
+        fillFlash = Math.max(0, fillFlash - dt * 1.4);
+        flickCool = Math.max(0, flickCool - dt);
         if (sl != null) {
             int n = sl.recognizer.fingersUp();
             if (n == 4 && sl.recognizer.thumbOut()) n = 5;
             if (n != candLevel) { candLevel = n; drumCand = 0; } else drumCand += dt;
-            if (drumCand >= 0.12 || candLevel == 0) level = candLevel;
-            double fr = (h * BOTTOM - sl.hand.centerY()) / (h * (BOTTOM - TOP));
+            // 1..5 fingers set the beat and it then keeps playing when the hand goes away; only a held fist stops it
+            if (candLevel > 0 && drumCand >= 0.12) level = candLevel;
+            else if (candLevel == 0 && drumCand >= 0.3) level = 0;
+            double cy = sl.hand.centerY();
+            double fr = (h * BOTTOM - cy) / (h * (BOTTOM - TOP));
             fr = Math.max(0, Math.min(1, fr));
             bpm = BPM_SLOW + (BPM_FAST - BPM_SLOW) * fr;
+            // sideways position picks the beat style (a little overlap on the edges so it does not flutter)
+            double p = Math.max(0, Math.min(1, sl.hand.centerX() / (w / 2.0))) * SynthEngine.STYLES.length;
+            int idx = Math.min(SynthEngine.STYLES.length - 1, (int) p);
+            if (styleIdx < 0 || p > styleIdx + 1.15 || p < styleIdx - 0.15) styleIdx = idx;
+            // tilting the hand swings the groove
+            double sw = Math.max(0, Math.min(1, (Math.abs(tilt(sl.hand)) - 10) / 40.0));
+            swing += (sw - swing) * Math.min(1, dt * 6);
+            // a quick flick downwards plays a fill
+            if (drumY >= 0 && dt > 0) {
+                double vy = (cy - drumY) / dt;
+                vyEma = 0.55 * vyEma + 0.45 * vy;
+                if (vyEma > 1.6 * h && flickCool <= 0 && level > 0) {
+                    synth.fill();
+                    fillFlash = 1;
+                    flickCool = 1.6;
+                    vyEma = 0;
+                }
+            }
             drumX = sl.hand.centerX();
-            drumY = sl.hand.centerY();
+            drumY = cy;
             drumGrace = 0.7;
         } else if (drumGrace > 0) {
             drumGrace -= dt;
         } else {
-            level = candLevel = 0;
-            drumY = -1;
+            drumY = -1;   // the beat itself is latched: level, style, tempo and swing stay
+            vyEma = 0;
+            candLevel = level;
         }
+        synth.setGroove(Math.max(0, styleIdx), swing);
         synth.setDrums(level, bpm);
     }
 
@@ -292,17 +357,29 @@ public final class MusicStage {
         }
         g.setFont(Theme.label(11.5 * s));
         g.setColor(Theme.alpha(Theme.MUTED, 0.95));
-        g.drawString("HIGHER HAND = HIGHER NOTE   /   FINGERS = CHORD   /   FIST = QUIET", (float) (lx + 14 * s), (float) (bot + 22 * s));
+        g.drawString("HEIGHT = NOTE  /  FINGERS = CHORD  /  THUMB OUT = ARP  /  TILT = VIBRATO", (float) (lx + 14 * s), (float) (bot + 22 * s));
 
         // fingertip cursor
         if (leadHere && fingers > 0 && note >= 0) {
             Color c = noteColor(note);
             double pulse = 1 + 0.12 * Math.sin(clock * 12);
+            double wob = vib > 0 ? Math.sin(clock * 35) * vib * 14 * s : 0;
+            if (arpOn) {
+                g.setFont(Theme.bold(13 * s));
+                g.setColor(Theme.alpha(Theme.PRIMARY, 0.95));
+                g.drawString("ARP", (float) (leadX + 24 * s), (float) (leadY - 18 * s));
+            }
+            if (vib > 0.05) {
+                g.setFont(Theme.bold(13 * s));
+                g.setColor(Theme.alpha(Theme.AMBER, 0.95));
+                g.drawString("VIBRATO", (float) (leadX + 24 * s), (float) (leadY + 20 * s));
+            }
+            leadDrawX = leadX + wob;
             g.setColor(Theme.alpha(c, 0.35));
-            g.fill(new Ellipse2D.Double(leadX - 22 * s * pulse, leadY - 22 * s * pulse, 44 * s * pulse, 44 * s * pulse));
+            g.fill(new Ellipse2D.Double(leadDrawX - 22 * s * pulse, leadY - 22 * s * pulse, 44 * s * pulse, 44 * s * pulse));
             g.setColor(Theme.alpha(Color.WHITE, 0.95));
             g.setStroke(new BasicStroke((float) (2 * s)));
-            g.draw(new Ellipse2D.Double(leadX - 14 * s, leadY - 14 * s, 28 * s, 28 * s));
+            g.draw(new Ellipse2D.Double(leadDrawX - 14 * s, leadY - 14 * s, 28 * s, 28 * s));
             g.setStroke(new BasicStroke(1f));
         }
 
@@ -334,8 +411,28 @@ public final class MusicStage {
             g.setFont(Theme.bold(13 * s));
             g.drawString(a, (float) (x + 8 * s), (float) (top + 16 * s));
             g.setFont(Theme.label(10.5 * s));
-            String bb = new String[] {"KICK", "SNARE", "HATS", "CLAP+OPEN", "BASS"}[i];
+            String bb = new String[] {"KICK", "SNARE", "HATS", "CLAP+PERC", "BASS"}[i];
             g.drawString(bb, (float) (x + 8 * s), (float) (top + 31 * s));
+        }
+        // style strip: the hand's sideways position picks one
+        double sy = top + 48 * s, sw = (x1 - x0) / SynthEngine.STYLES.length;
+        g.setFont(Theme.label(11 * s));
+        for (int i = 0; i < SynthEngine.STYLES.length; i++) {
+            boolean on = styleIdx == i;
+            g.setColor(Theme.alpha(Theme.CYAN, on ? 0.32 : 0.07));
+            g.fill(new RoundRectangle2D.Double(x0 + i * sw, sy, sw - 6 * s, 24 * s, 8 * s, 8 * s));
+            g.setColor(on ? Theme.CYAN : Theme.alpha(Theme.MUTED, 0.7));
+            g.setStroke(new BasicStroke((float) (on ? 1.6 * s : 1)));
+            g.draw(new RoundRectangle2D.Double(x0 + i * sw, sy, sw - 6 * s, 24 * s, 8 * s, 8 * s));
+            g.setStroke(new BasicStroke(1f));
+            g.setColor(on ? Theme.FG : Theme.MUTED);
+            String nm = SynthEngine.STYLES[i];
+            g.drawString(nm, (float) (x0 + i * sw + (sw - 6 * s - g.getFontMetrics().stringWidth(nm)) / 2), (float) (sy + 16 * s));
+        }
+        if (drumX >= 0 && drumY >= 0) {
+            double mx = Math.max(x0, Math.min(x1 - 6 * s, drumX / (W * 0.5) * (x1 - x0) + x0));
+            g.setColor(Theme.alpha(Theme.CYAN, 0.9));
+            g.fill(new java.awt.Polygon(new int[] {(int) (mx - 5 * s), (int) (mx + 5 * s), (int) mx}, new int[] {(int) (sy + 36 * s), (int) (sy + 36 * s), (int) (sy + 28 * s)}, 3));
         }
         // 16-step grid
         int cur = previewStep != -2 ? previewStep : synth.step();
@@ -351,9 +448,27 @@ public final class MusicStage {
         g.setColor(level > 0 ? Theme.FG : Theme.MUTED);
         String t = level > 0 ? String.format("%.0f BPM", bpm) : "NO BEAT";
         g.drawString(t, (float) x0, (float) (gy - 12 * s));
+        if (level > 0) {
+            g.setFont(Theme.label(12 * s));
+            g.setColor(Theme.alpha(swing > 0.08 ? Theme.AMBER : Theme.MUTED, 0.95));
+            String sws = "SWING " + (int) Math.round(swing * 100) + "%";
+            g.drawString(sws, (float) (x1 - g.getFontMetrics().stringWidth(sws)), (float) (gy - 12 * s));
+        }
+        if (fillFlash > 0.02) {
+            g.setFont(Theme.bold(46 * s));
+            g.setColor(Theme.alpha(Theme.AMBER, Math.min(1, fillFlash * 1.2)));
+            String ft = "FILL!";
+            g.drawString(ft, (float) (x0 + (x1 - x0 - g.getFontMetrics().stringWidth(ft)) / 2), (float) (H * 0.5));
+        }
         g.setFont(Theme.label(11.5 * s));
         g.setColor(Theme.alpha(Theme.MUTED, 0.95));
-        g.drawString("FINGERS = MORE DRUMS   /   HAND HIGHER = FASTER   /   FIST = STOP", (float) x0, (float) (bot + 22 * s));
+        g.drawString("FINGERS = BEAT (STAYS ON)  /  SIDE = STYLE  /  FLICK = FILL  /  FIST = STOP", (float) x0, (float) (bot + 22 * s));
+        if (level > 0 && drumY < 0) { // latched: nobody is holding it
+            g.setFont(Theme.label(12 * s));
+            g.setColor(Theme.alpha(Theme.PRIMARY, 0.9));
+            String lt = "BEAT STAYS ON  -  SHOW A FIST TO STOP";
+            g.drawString(lt, (float) x0, (float) (top + 96 * s));
+        }
         // tempo marker
         if (drumY >= 0) {
             g.setColor(Theme.alpha(Theme.MAGENTA, 0.9));
@@ -405,10 +520,16 @@ public final class MusicStage {
         int[] t0 = tgt;
         String chord = t0[1] == 1 ? "1 FINGER = SINGLE NOTE" : t0[1] == 2 ? "2 FINGERS = NOTE + FIFTH" : t0[1] == 3 ? "3 FINGERS = MINOR CHORD" : "4 FINGERS = FULL CHORD";
         String msg = "RIGHT HAND: HOLD " + chord + " AT " + label(t0[0]) + "   (" + (target % PHRASE.length + 1) + "/" + PHRASE.length + ")";
-        banner(g, W, H, s, msg, flash > 0 ? Theme.PRIMARY : Theme.CYAN, 0);
-        int dt0 = 1 + (int) (demoClock / 7) % 5;
-        String dm = "LEFT HAND: SHOW " + dt0 + (dt0 == 1 ? " FINGER = " : " FINGERS = ") + (dt0 == 1 ? "KICK" : dt0 == 2 ? "+ SNARE" : dt0 == 3 ? "+ HATS" : dt0 == 4 ? "+ CLAP AND OPEN HAT" : "+ BASS (THUMB TOO)");
-        banner(g, W, H, s, dm, level == dt0 ? Theme.PRIMARY : Theme.MAGENTA, 1);
+        if (demoHits >= PHRASE.length && (int) (demoClock / 6) % 2 == 1) msg = "BONUS: THUMB OUT = ARPEGGIO   /   TILT YOUR HAND = VIBRATO" + (arpOn ? "   (ARP!)" : "");
+        banner(g, W, H, s, msg, flash > 0 || arpOn && demoHits >= PHRASE.length ? Theme.PRIMARY : Theme.CYAN, 0);
+        int dt0 = 1 + (int) (demoClock / 7) % 8;
+        String dm = switch (dt0) {
+            case 6 -> "LEFT HAND: MOVE SIDEWAYS = HOUSE / BOOM BAP / BREAK / TRAP";
+            case 7 -> "LEFT HAND: FLICK DOWN QUICKLY = DRUM FILL";
+            case 8 -> "LEFT HAND: TILT IT = SWING   /   RIGHT HAND: TILT = VIBRATO";
+            default -> "LEFT HAND: SHOW " + dt0 + (dt0 == 1 ? " FINGER = " : " FINGERS = ") + (dt0 == 1 ? "KICK" : dt0 == 2 ? "+ SNARE" : dt0 == 3 ? "+ HATS" : dt0 == 4 ? "+ CLAP AND PERC" : "+ BASS (THUMB TOO)");
+        };
+        banner(g, W, H, s, dm, dt0 <= 5 && level == dt0 ? Theme.PRIMARY : Theme.MAGENTA, 1);
         if (!leadHere) {
             g.setFont(Theme.bold(18 * s));
             g.setColor(Theme.alpha(Theme.FG, 0.5 + 0.4 * Math.sin(clock * 4)));

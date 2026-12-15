@@ -19,7 +19,7 @@ public enum GestureMode {
     DRAW("DRAW", "POINT = WRITE  /  2 FINGERS = ERASE  /  THUMB UP = NEW COLOR  /  BOTH PALMS 3 S = CLEAR",
         EnumSet.of(POINT, PEACE, THUMBS_UP, OPEN_PALM), Map.of(FINGER_GUN, POINT)),
     /** Instruments: the music stage reads finger counts and heights itself; the classifier result is not used. */
-    MUSIC("MUSIC", "RIGHT HAND = SYNTH  /  HEIGHT = NOTE  /  FINGERS = CHORD  /  LEFT HAND = DRUMS  /  FINGERS = BEAT  /  HEIGHT = TEMPO  /  [T] DEMO",
+    MUSIC("MUSIC", "RIGHT HAND = SYNTH, HEIGHT = NOTE  /  RIGHT FINGERS = CHORD  /  THUMB OUT = ARP  /  TILT = VIBRATO  /  LEFT FINGERS = BEAT, STAYS ON  /  SIDE = STYLE  /  HEIGHT = TEMPO  /  FLICK = FILL  /  FIST = STOP BEAT  /  [T] DEMO",
         EnumSet.of(POINT, PEACE, OPEN_PALM, FIST), Map.of());
 
     public final String label, hint;

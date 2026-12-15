@@ -42,8 +42,8 @@ thumbs up, pointing and finger gun) are told apart by the group. Both hands gest
 | | Two fingers | eraser |
 | | Thumbs up | next ink colour |
 | | Both open palms held 3 s | clear everything |
-| **MUSIC** (`4`) | Right hand | **synth**: height = note (A minor pentatonic, so it always sounds good), fingers = chord (1 note, 2 + fifth, 3 minor chord, 4 full chord, fist = quiet), left/right = brightness and stereo |
-| | Left hand | **drums**: fingers switch layers on (1 kick, 2 + snare, 3 + hats, 4 + clap and open hat, 5 with thumb + bass), height = tempo, fist stops |
+| **MUSIC** (`4`) | Right hand | **synth**: height = note (A minor pentatonic, so it always sounds good), fingers = chord (1 note, 2 + fifth, 3 minor chord, 4 full chord, fist = quiet), left/right = brightness and stereo, **thumb out = arpeggio** (the chord as a run in time with the beat), **tilt the hand = vibrato** |
+| | Left hand | **drums**: fingers switch layers on (1 kick, 2 + snare, 3 + hats, 4 + clap and perc, 5 with thumb + bass), height = tempo, **sideways = beat style** (house, boom bap, break, trap), **flick down quickly = drum fill**, **tilt = swing**, fist stops |
 | | Key `T` | **teacher**: glowing targets show where to hold your fingers and how many to raise, step by step along a short melody, and what to show the drum hand |
 
 Face events work alongside: wink, big smile, mouth open (rainbow breath), eyebrows up, surprise, mood changes and looking
@@ -170,12 +170,16 @@ Sound is generated live by a small built-in synth and drum machine (`dev.gesture
 and no extra libraries). The screen is split down the middle: the right half is the synth, the left half the drums. Notes
 come from an A minor pentatonic scale over two octaves (A3 to A5), so any note you land on fits the others. Chords are
 stacked in scale steps (1 note, + fifth, minor triad, + octave), the synth has detuned band-limited saws, a low-pass filter
-(brightness follows the hand's left/right position) and a ping-pong delay. The drums run a 16-step groove whose layers the
-fingers of the left hand switch on; the bass plays the tonic, a fifth, a minor third and a fourth of A.
+(brightness follows the hand's left/right position) and a ping-pong delay. The drums run a 16-step groove in four styles
+(four-on-the-floor house, swung boom bap, a breakbeat and half-time trap with hat rolls) whose layers the fingers of the left
+hand switch on; the bass line follows the style. Every fourth bar gets a small variation, hits vary a little in strength,
+and a flick plays a snare and tom fill that ends in a crash. The thumb of the right hand turns the chord into an
+arpeggio that runs in sync with the beat (16ths below about 105 BPM, 8ths above).
 * The picture shows a note ladder, the chord under your fingertips, the 16 steps of the beat and the BPM. `T` adds the
   teacher: a glowing target walks along a 12-note melody, showing the note and how many fingers to raise, and the left side
-  cues the drum layers one by one.
-* `-Dgesturefx.volume=0.8` sets the master volume. Without an audio output the group still works (visuals only) and the
+  cues the drum layers one by one, then the styles, the fill and the swing. After one run through the melody it also shows
+  the thumb (arpeggio) and tilt (vibrato) tricks.
+* `-Dgesturefx.volume=0.8` sets the master volume; `-Dgesturefx.leadGain` and `-Dgesturefx.drumGain` set the balance between synth and drums. Without an audio output the group still works (visuals only) and the
   log says `NO AUDIO OUTPUT`.
 * The sound goes to your speakers, not into the virtual camera. To send it into a call, route it with your audio tool of
   choice (the app plays on the default output).

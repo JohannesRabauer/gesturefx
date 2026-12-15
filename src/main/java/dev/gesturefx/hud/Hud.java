@@ -73,8 +73,12 @@ public final class Hud {
         // left column
         double y = 60 * s;
         double h1 = emotionPanel(g, m, y, colW, sn);
-        double h2 = gazePanel(g, m, y + h1 + 10 * s, colW, sn);
-        double gy = y + h1 + h2 + 20 * s;
+        double needG = (34 + 17 * info.modeHint().split("\\s+/\\s+").length) * s;
+        double gazeH = 36 * s + (colW - 28 * s) * 9 / 16 + 52 * s;
+        // a group with many gestures (MUSIC) gets the room of the gaze map, so that none is cut off at the bottom
+        boolean showGaze = y + h1 + 10 * s + gazeH + 10 * s + needG <= H - 28 * s;
+        double h2 = showGaze ? gazePanel(g, m, y + h1 + 10 * s, colW, sn) : 0;
+        double gy = y + h1 + h2 + (showGaze ? 20 : 10) * s;
         double hg = groupPanel(g, m, gy, colW, info);
 
         // right column
@@ -435,7 +439,9 @@ public final class Hud {
         new Entry("THUMBS UP", "fist, thumb up", "NEXT INK COLOR", "Thumbs up", 2),
         new Entry("BOTH PALMS", "both hands open, hold 3 s", "CLEAR EVERYTHING", "Open palm", 2),
         new Entry("RIGHT HAND", "height = note, fingers = chord", "SYNTH (A MINOR PENTATONIC)", "-", 3),
-        new Entry("LEFT HAND", "fingers = layers, height = tempo", "DRUMS: KICK / SNARE / HATS / CLAP / BASS", "-", 3)};
+        new Entry("THUMB / TILT", "thumb out, tilt the hand", "ARPEGGIO / VIBRATO", "-", 3),
+        new Entry("LEFT HAND", "fingers = layers, height = tempo", "DRUMS: KICK / SNARE / HATS / CLAP / BASS", "-", 3),
+        new Entry("SIDE / FLICK", "move sideways, flick down, tilt", "BEAT STYLE / FILL / SWING", "-", 3)};
 
     private static final Entry[] FACE_GUIDE = {
         new Entry("BIG SMILE", "hold a wide smile", "SPARKLE HALO + HEARTS", "-", -1),

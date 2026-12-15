@@ -63,7 +63,7 @@ public final class HudPreview {
             int w = (int) (img.getWidth() * s), h = (int) (img.getHeight() * s);
             g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
             g.drawImage(img, (W - w) / 2, (H - h) / 2, w, h, null);
-            new Hud().draw(g, W, H, sn, log.snapshot(), new Hud.Info(29, 34, 1, "Thumbs up", t, false, 0, true, true, a.length > 5 && a[5].equals("guide"), dev.gesturefx.gesture.GestureMode.HAPPY.hint, "OFF"));
+            new Hud().draw(g, W, H, sn, log.snapshot(), new Hud.Info(29, 34, 1, "Thumbs up", t, false, dev.gesturefx.gesture.GestureMode.valueOf(System.getProperty("mode", "HAPPY")).ordinal(), true, true, a.length > 5 && a[5].equals("guide"), dev.gesturefx.gesture.GestureMode.valueOf(System.getProperty("mode", "HAPPY")).hint, "OFF"));
             g.dispose();
             ImageIO.write(out, "png", new java.io.File(a[2]));
             System.out.println("wrote " + a[2] + "  dominant=" + Face.EMOTIONS[sn.dominant()] + " smile=" + sn.smile()
