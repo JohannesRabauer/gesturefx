@@ -69,16 +69,29 @@ instead of the camera), `-Dgesturefx.trackDelayMs=250` (slow tracking on purpose
 shown/tracking/capture fps every 2 s), `-Dgesturefx.runSeconds=10` (quit by itself).
 
 ## Virtual camera (Teams / Zoom / Meet / OBS)
-Press `V` to publish the video **with effects but without the tracking overlay** as a virtual webcam. Java cannot create
-a camera device, so frames are piped to `tools/vcam.py`, which uses pyvirtualcam and the OBS Virtual Camera.
+Press `V` to publish the video **with effects but without the tracking overlay** as a webcam called **GestureFX Camera**.
 
-One-time setup (Windows): install [OBS Studio](https://obsproject.com) (provides the virtual camera driver) and run
-`pip install pyvirtualcam`. Then pick "OBS Virtual Camera" as the camera in your call app. The HUD chip `VCAM` shows
-`ON <device>`, `OFF`, or `ERROR <reason>`.
+**Built-in Windows 11 camera (preferred, no OBS, no Python, no driver):** `native/vcam` contains a Media Foundation
+camera source that Windows' own virtual-camera API (`MFCreateVirtualCamera`) hosts. The app starts a tiny helper
+(`gfxvcam_host.exe`) that creates the camera while GestureFX runs and removes it when you stop (`V` again or quit); the
+frames travel through a shared file in `%ProgramData%\GestureFX`. One-time setup (needs the MSVC Build Tools + Windows
+SDK to build, and one UAC prompt to register one COM class machine-wide, because Windows' Frame Server runs as
+LocalService):
+
+```powershell
+.\tools\setup-vcam.ps1          # build + register   (.\tools\setup-vcam.ps1 -Remove undoes it)
+```
+
+Details: `native/vcam/README.md`. Output is 1280x720 @ 30 fps; other input sizes are scaled.
+
+**Fallback (any Windows, `-Dgesturefx.vcamBackend=python`):** frames are piped to `tools/vcam.py`, which uses
+pyvirtualcam and the OBS Virtual Camera (install [OBS Studio](https://obsproject.com), `pip install pyvirtualcam`;
+pick "OBS Virtual Camera" in your call app). With the default `auto` the app tries the built-in camera first and falls
+back to this one. The HUD chip `VCAM` shows `ON <device>`, `OFF`, or `ERROR <reason>`.
 
 Options: `-Dgesturefx.vcamMirror=true` mirrors the output (the preview in the window is already a mirror view, so
-written words read correctly to you and appear reversed to others unless you set this), `-Dgesturefx.python=py` picks
-another Python, `-Dgesturefx.vcamArgs=--dry-run` tests the pipe without any driver.
+written words read correctly to you and appear reversed to others unless you set this), `-Dgesturefx.vcamBackend=auto|native|python`,
+`-Dgesturefx.python=py` picks another Python, `-Dgesturefx.vcamArgs=--dry-run` tests the python pipe without any driver.
 
 ## Several people (up to 3)
 By default up to 3 people are tracked at once; `P` lowers the limit (faces: the N largest, hands: 2 per person), which keeps
