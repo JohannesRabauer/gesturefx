@@ -1,7 +1,7 @@
 # GestureFX
 
 **Turn your hands and face into live effects.** GestureFX watches your webcam and reacts in real time: hearts from your
-finger, flaming fists, a laser from a finger gun, laser eyes, a Hulk-smash clap, drawing in the air. Everything runs
+finger, flaming fists, a laser from a finger gun, laser eyes, a Hulk-smash clap, drawing in the air, and a synth and drum machine you play with your hands. Everything runs
 locally on your computer (no cloud, no generative AI), and the result can show up as a normal webcam in Teams, Zoom and
 Meet.
 
@@ -9,7 +9,7 @@ Meet.
 
 <p align="center"><img src="docs/img/laser-eyes.png" alt="Laser eyes effect" width="32%"> <img src="docs/img/rainbow.png" alt="Rainbow palm effect" width="32%"> <img src="docs/img/hearts.png" alt="Hearts effect" width="32%"></p>
 
-**Contents:** [Quick start](#quick-start) · [What it does](#what-it-does) · [Controls](#controls) · [Virtual camera](#virtual-camera-teams--zoom--meet) · [Other systems](#other-operating-systems) · [How it works](#how-it-works) · [Reference](#reference)
+**Contents:** [Quick start](#quick-start) · [What it does](#what-it-does) · [Making music](#making-music) · [Controls](#controls) · [Virtual camera](#virtual-camera-teams--zoom--meet) · [Other systems](#other-operating-systems) · [How it works](#how-it-works) · [Reference](#reference)
 
 ## Quick start
 You need **Java 25** and **Maven**. The ONNX models are part of the repository. Tested on Windows 11.
@@ -42,13 +42,58 @@ thumbs up, pointing and finger gun) are told apart by the group. Both hands gest
 | | Two fingers | eraser |
 | | Thumbs up | next ink colour |
 | | Both open palms held 3 s | clear everything |
-| **MUSIC** (`4`) | Right hand | **synth**: height = note (A minor pentatonic, so it always sounds good), fingers = chord (1 note, 2 + fifth, 3 minor chord, 4 full chord, fist = quiet), left/right = brightness and stereo, **thumb out = arpeggio** (the chord as a run in time with the beat), **tilt the hand = vibrato** |
-| | Left hand | **drums**: fingers switch layers on (1 kick, 2 + snare, 3 + hats, 4 + clap and perc, 5 with thumb + bass), height = tempo, **sideways = beat style** (house, boom bap, break, trap), **flick down quickly = drum fill**, **tilt = swing**, fist stops |
-| | Key `T` | **teacher**: glowing targets show where to hold your fingers and how many to raise, step by step along a short melody, and what to show the drum hand |
+| **MUSIC** (`4`) | Right hand | synth: height = note, fingers = chord, thumb out = arpeggio, tilt = vibrato |
+| | Left hand | drums: fingers = layers, sideways = style, flick down = fill; the beat stays on until a fist |
+| | Key `T` | the teacher shows where to put your fingers |
 
+The full MUSIC list is in [Making music](#making-music).
 Face events work alongside: wink, big smile, mouth open (rainbow breath), eyebrows up, surprise, mood changes and looking
 away. Drawings stay on screen until you erase or clear them. The pictures above and on the
 [project page](docs/index.html) (except the webcam shot, an AI-generated stand-in photo with the app's real effects drawn over it by `FxBench photo`) are rendered by the app's own effect engine (`FxBench docs`).
+
+## Making music
+Press `4`, show your hands and play. The picture is split in two: the **right half is a synth**, the **left half is the
+drums**. Notes come from an A minor pentatonic scale (A3 to A5), so whatever you land on fits the rest and it always
+sounds good. Press `T` for the **teacher**: glowing targets show where to hold your fingers and how many to raise, step
+by step along a 12-note melody; the left side then cues the drum layers, the styles, the fill and the swing, and after
+one run through the melody it adds the thumb and tilt tricks.
+
+**Right hand (synth)**
+
+| Do this | You get |
+|---|---|
+| Move the hand up or down | the note (higher hand, higher note); the ladder on screen shows the note names |
+| Raise 1 / 2 / 3 / 4 fingers | single note / + fifth / minor chord / full chord. A fist is quiet |
+| Move left or right in the half | brighter or darker sound, and stereo position |
+| Thumb out | **arpeggio**: the chord as a run in time with the beat (16ths below about 105 BPM, 8ths above) |
+| Tilt the hand sideways | **vibrato** |
+
+**Left hand (drums)**
+
+| Do this | You get |
+|---|---|
+| Raise 1 / 2 / 3 / 4 fingers | kick / + snare / + hats / + clap and percussion |
+| 4 fingers and the thumb | + bass line |
+| Move up or down | tempo, 70 to 140 BPM |
+| Move sideways | style: house, boom bap, break, trap (the strip on screen shows which) |
+| Flick the hand down quickly | **fill** (snare and tom roll, ending in a crash) |
+| Tilt the hand | swing |
+| **Take the hand away** | **the beat keeps playing exactly as set**, so both hands can play the synth |
+| Hold a fist for a moment | the beat stops |
+
+Under the hood: `dev.gesturefx.music` is a small synth and drum machine in plain `javax.sound` (no samples, no extra
+libraries): detuned band-limited saws with a sub, a low-pass filter, a ping-pong delay, a 16-step sequencer with four
+grooves, bass lines per style, a small variation every fourth bar and slight hit-to-hit variation, and the synth ducks
+under every kick so the beat cuts through. Everything audible is produced on its own audio thread, so a slow video frame
+never clicks.
+* The sound plays on the default output, **not** into the virtual camera; route it with your audio tool for a call.
+  Without an audio device the group still works with visuals only and the log says `NO AUDIO OUTPUT`.
+* `-Dgesturefx.volume=0.8` is the master volume; `-Dgesturefx.leadGain=0.38` and `-Dgesturefx.drumGain=2.8` set the
+  balance between synth and drums.
+* `java -cp target/classes dev.gesturefx.music.MusicTest song.wav` renders a short song to a WAV file without a sound
+  card and checks levels, pitches, arpeggio and fill timing.
+* Only tested on Windows 11 so far. How finger counts and heights track depends on your camera and lighting; if a note
+  flutters, hold your hand in a clearer part of the picture.
 
 ## Controls
 | Key / button | Action |
@@ -164,27 +209,6 @@ Press `D` to show a smoothed per-stage line under the HUD chips: camera read, ha
 of frames in which the palm detector ran (`PALM`). Hands and face run in parallel, so the frame time is roughly
 CAM + max(HAND, FACE) + FX. `TrackBench` (`mvn exec:java -Dexec.mainClass=dev.gesturefx.TrackBench -Dexec.args="models image|cam:0 30"`)
 compares both hand paths on a still image or camera frame.
-
-### MUSIC details
-Sound is generated live by a small built-in synth and drum machine (`dev.gesturefx.music`, plain `javax.sound`, no samples
-and no extra libraries). The screen is split down the middle: the right half is the synth, the left half the drums. Notes
-come from an A minor pentatonic scale over two octaves (A3 to A5), so any note you land on fits the others. Chords are
-stacked in scale steps (1 note, + fifth, minor triad, + octave), the synth has detuned band-limited saws, a low-pass filter
-(brightness follows the hand's left/right position) and a ping-pong delay. The drums run a 16-step groove in four styles
-(four-on-the-floor house, swung boom bap, a breakbeat and half-time trap with hat rolls) whose layers the fingers of the left
-hand switch on; the bass line follows the style. Every fourth bar gets a small variation, hits vary a little in strength,
-and a flick plays a snare and tom fill that ends in a crash. The thumb of the right hand turns the chord into an
-arpeggio that runs in sync with the beat (16ths below about 105 BPM, 8ths above).
-* The picture shows a note ladder, the chord under your fingertips, the 16 steps of the beat and the BPM. `T` adds the
-  teacher: a glowing target walks along a 12-note melody, showing the note and how many fingers to raise, and the left side
-  cues the drum layers one by one, then the styles, the fill and the swing. After one run through the melody it also shows
-  the thumb (arpeggio) and tilt (vibrato) tricks.
-* `-Dgesturefx.volume=0.8` sets the master volume; `-Dgesturefx.leadGain` and `-Dgesturefx.drumGain` set the balance between synth and drums. Without an audio output the group still works (visuals only) and the
-  log says `NO AUDIO OUTPUT`.
-* The sound goes to your speakers, not into the virtual camera. To send it into a call, route it with your audio tool of
-  choice (the app plays on the default output).
-* `java -cp target/classes dev.gesturefx.music.MusicTest song.wav` renders a short song to a WAV file without a sound card
-  and checks levels, note pitches and the sequencer timing.
 
 ### HERO details
 **Finger laser.** Show the finger gun (index + thumb out): a laser beam runs from the fingertip along the finger to the edge

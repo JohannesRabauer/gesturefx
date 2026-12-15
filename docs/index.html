@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GestureFX: turn your hands and face into live effects</title>
-<meta name="description" content="GestureFX turns hand gestures and face tracking into real-time particle effects: hearts, flaming fists, finger-gun lasers, laser eyes, Hulk smash and drawing in the air. Runs fully locally and shows up as a webcam in Teams and Zoom.">
+<meta name="description" content="GestureFX turns hand gestures and face tracking into real-time particle effects and music: hearts, flaming fists, finger-gun lasers, laser eyes, Hulk smash, drawing in the air, and a synth and drum machine you play with your hands. Runs fully locally and shows up as a webcam in Teams and Zoom.">
 <meta name="theme-color" content="#0d1117">
 <meta property="og:image" content="https://johannesrabauer.github.io/gesturefx/img/webcam-laser.jpg">
 <meta property="og:title" content="GestureFX: your hands and face as live effects">
-<meta property="og:description" content="Real-time gesture and face effects for your webcam. Fully local, no cloud, with a built-in Windows 11 virtual camera for Teams and Zoom.">
+<meta property="og:description" content="Real-time gesture and face effects for your webcam, plus a synth and drum machine you play with your hands. Fully local, no cloud, with a built-in Windows 11 virtual camera for Teams and Zoom.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preload" href="fonts/ShareTechMono-Regular.ttf" as="font" type="font/ttf" crossorigin>
 <link rel="stylesheet" href="style.css">
@@ -21,6 +21,7 @@
     <a class="brand" href="#top"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M14 22v-8h8M42 14h8v8M50 42v8h-8M22 50h-8v-8" fill="none" stroke="#2BFF88" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="32" cy="32" r="7" fill="#22E5FF"/></svg>GestureFX</a>
     <nav aria-label="Main"><ul>
       <li><a href="#effects">Effects</a></li>
+      <li><a href="#music">Music</a></li>
       <li><a href="#how">How it works</a></li>
       <li><a href="#vcam">Virtual camera</a></li>
       <li><a href="#start">Get started</a></li>
@@ -35,7 +36,7 @@
     <div>
       <p class="eyebrow">Live gesture effects</p>
       <h1>Your hands and face, <span>turned into live effects.</span></h1>
-      <p class="lead">GestureFX watches your webcam and reacts to what you do: hearts from your finger, flaming fists, a laser from a finger gun, laser eyes, a Hulk-smash clap. Everything runs on your own computer, and the result shows up as a normal webcam in Teams, Zoom and Meet.</p>
+      <p class="lead">GestureFX watches your webcam and reacts to what you do: hearts from your finger, flaming fists, a laser from a finger gun, laser eyes, a Hulk-smash clap, even a synth and a drum beat you play in the air. Everything runs on your own computer, and the result shows up as a normal webcam in Teams, Zoom and Meet.</p>
       <div class="cta">
         <a class="btn primary" href="#start"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>Get started</a>
         <a class="btn" href="https://github.com/JohannesRabauer/gesturefx"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.76 2.7 1.25 3.35.96.1-.74.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.62 1.59.23 2.76.11 3.05.74.81 1.18 1.83 1.18 3.09 0 4.42-2.69 5.39-5.25 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>View on GitHub</a>
@@ -113,6 +114,30 @@
         </article>
     </div>
     <p class="note">The effect pictures are rendered by the app's own effect engine on a plain backdrop. The webcam shot at the top is an AI-generated stand-in photo with the app's real laser effects drawn over it.</p>
+  </div>
+</section>
+
+<section id="music">
+  <div class="wrap split">
+    <div class="reveal">
+      <figure class="hud" style="margin:0"><span class="tag"><i></i>MUSIC</span><img src="img/music.png" width="960" height="540" loading="lazy" alt="Note ladder on the right half, drum layers, beat styles and a 16-step grid on the left half"></figure>
+    </div>
+    <div>
+      <p class="eyebrow">Music</p>
+      <h2>Play a synth and a drum machine with your hands</h2>
+      <p class="lead">Press <kbd>4</kbd>. The picture is split in two: your <strong>right hand</strong> plays a synth, your <strong>left hand</strong> runs the drums. The notes come from a scale where everything fits, so it always sounds good.</p>
+      <ul class="ticks">
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span><strong>Right hand, height = note.</strong> Raised fingers build a chord: 1 a single note, 2 adds a fifth, 3 a minor chord, 4 a full chord. A fist is quiet. Left and right changes the brightness.</span></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span><strong>Thumb out = arpeggio, tilt = vibrato.</strong> The chord becomes a run that stays in time with the beat.</span></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span><strong>Left hand, fingers = drum layers.</strong> 1 kick, 2 snare, 3 hats, 4 clap and percussion, 5 (thumb too) a bass line.</span></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span><strong>The beat stays on.</strong> Set it, take your hand away and play the synth with both hands. Show a fist to stop it.</span></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span><strong>Sideways = style.</strong> House, boom bap, break or trap. Height sets the tempo, tilting adds swing.</span></li>
+        <li><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span><strong>Flick down quickly = drum fill</strong> with a crash at the end.</span></li>
+      </ul>
+    </div>
+  </div>
+  <div class="wrap">
+    <p class="note" style="margin-top:28px">Press <kbd>T</kbd> and a teacher shows glowing targets: where to hold your fingers and how many to raise, step by step along a short melody, then the beat styles, the fill and the tricks. The sound is made live by a small synth and drum machine inside the app (no samples, no extra software) and plays on your default speakers, not into the virtual camera. Without an audio device the visuals still work.</p>
   </div>
 </section>
 
@@ -209,6 +234,7 @@ mvn exec:java -Dexec.args="1"</pre><button class="copy" data-target="c1" type="b
     <h2>Good to know</h2>
     <div class="faq">
       <details><summary>Does it work on macOS or Linux?</summary><p>The tracking, effects and HUD are plain Java and the Maven build picks the right native libraries for Linux and macOS. Only Windows 11 has been tested. The virtual camera uses a Python bridge there (v4l2loopback on Linux, the OBS Virtual Camera on macOS).</p></details>
+      <details><summary>Where does the music come out?</summary><p>On your default audio output. The app does not send it into the virtual camera, so for a call you route the sound with your audio tool of choice. Volume and the synth/drum balance can be set with <code>-Dgesturefx.volume</code>, <code>-Dgesturefx.leadGain</code> and <code>-Dgesturefx.drumGain</code>.</p></details>
       <details><summary>Do I need a powerful computer?</summary><p>No GPU is needed. Tracking runs on the CPU. The picture always stays at a steady 30 fps; how often the tracking updates depends on your processor. Each additional person costs about 13 to 15 ms of face processing per frame; <kbd>P</kbd> limits how many are tracked.</p></details>
       <details><summary>Is anything sent to a server?</summary><p>No. Models and tracking run locally and nothing is uploaded.</p></details>
       <details><summary>Why do my written words look mirrored to others?</summary><p>Your own preview is a mirror view. Start with <code>-Dgesturefx.vcamMirror=true</code> to mirror the virtual camera output as well, so text reads correctly for everyone.</p></details>
