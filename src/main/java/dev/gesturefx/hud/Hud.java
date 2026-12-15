@@ -615,7 +615,7 @@ public final class Hud {
 
     private void hints(Graphics2D g, double cx, double y) {
         g.setFont(Theme.font(12 * s));
-        String t = "[1-3] GROUP  [4] FACE  [5] OVERLAY  [6] GUIDE  [P] PEOPLE  [V] VCAM  [D] MESH DOTS  [H] HUD  [C] CALIBRATE  [M] CALM  [ESC] QUIT";
+        String t = "[1-3] GROUP  [4] FACE  [5] OVERLAY  [6] GUIDE  [P] PEOPLE  [V] VCAM  [K] CAMERA  [D] MESH DOTS  [H] HUD  [C] CALIBRATE  [M] CALM  [ESC] QUIT";
         double tw = g.getFontMetrics().stringWidth(t);
         g.setColor(new Color(13, 17, 23, 190));
         g.fill(new RoundRectangle2D.Double(cx - tw / 2 - 10 * s, y - 15 * s, tw + 20 * s, 21 * s, 8 * s, 8 * s));

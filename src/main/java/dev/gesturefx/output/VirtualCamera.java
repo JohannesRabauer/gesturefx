@@ -153,7 +153,7 @@ public final class VirtualCamera implements AutoCloseable {
     }
 
     private void startPython() {
-        List<String> cmd = new ArrayList<>(List.of(System.getProperty("gesturefx.python", "python"),
+        List<String> cmd = new ArrayList<>(List.of(System.getProperty("gesturefx.python", System.getProperty("os.name", "").startsWith("Windows") ? "python" : "python3"),
             System.getProperty("gesturefx.vcamScript", "tools/vcam.py"),
             "--width", String.valueOf(w), "--height", String.valueOf(h), "--fps", "30"));
         if (mirror) cmd.add("--flip");

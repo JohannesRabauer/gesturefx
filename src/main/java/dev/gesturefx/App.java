@@ -1,7 +1,6 @@
 package dev.gesturefx;
 
 import static org.bytedeco.opencv.global.opencv_core.flip;
-import static org.bytedeco.opencv.global.opencv_videoio.CAP_DSHOW;
 import static org.bytedeco.opencv.global.opencv_imgcodecs.imread;
 import static org.bytedeco.opencv.global.opencv_core.CV_8UC3;
 import static org.bytedeco.opencv.global.opencv_videoio.CAP_PROP_FPS;
@@ -63,7 +62,7 @@ import org.bytedeco.opencv.opencv_videoio.VideoCapture;
 /**
  * GestureFX: live webcam, local hand + face tracking, deterministic gesture / face rules,
  * particle effects and a real-time analytics HUD.
- * Usage: App [cameraIndex] [modelDir]   Keys: D mesh + timing, H hud, C calibrate gaze, M calm mode, Esc quit
+ * Usage: App [cameraIndex] [modelDir]   Keys: K next camera, V virtual camera, D mesh + timing, H hud, C calibrate gaze, M calm mode, Esc quit
  */
 public final class App {
     /** Everything the UI thread needs to paint one frame. */
@@ -99,6 +98,9 @@ public final class App {
     }
 
     private final VirtualCamera vcam = new VirtualCamera();
+    private volatile int camSwitched = -1;  // capture thread result: opened index, or -2-index when it failed
+    private volatile boolean camNext;       // key K: switch to the next camera
+    private volatile int camRequest = -1;  // capture thread: open this camera index next
     private volatile boolean vcamWanted;   // key V: publish the video (effects, no overlay) as a virtual webcam
     private volatile boolean guideOn = true;   // gesture guide; auto-hides once after a while
     private volatile boolean guideTouched = false;
@@ -175,6 +177,7 @@ public final class App {
                     case KeyEvent.VK_D -> debug = !debug;
                     case KeyEvent.VK_P -> people = people % People.MAX + 1;
                     case KeyEvent.VK_V -> vcamWanted = !vcamWanted;
+                    case KeyEvent.VK_K -> camNext = true;
                     case KeyEvent.VK_H -> hudVisible = !hudVisible;
                     case KeyEvent.VK_M -> calm = !calm;
                     case KeyEvent.VK_C -> calibrate = true;
@@ -233,7 +236,8 @@ public final class App {
     private static final boolean STATS = Boolean.getBoolean("gesturefx.stats");
     private static final double RUN_SECONDS = Double.parseDouble(System.getProperty("gesturefx.runSeconds", "0")); // test flag: quit after n seconds
 
-    private void captureLoop(VideoCapture cap, Mat still, double srcFps) {
+    private void captureLoop(VideoCapture firstCap, Mat still, double srcFps) {
+        VideoCapture cap = firstCap;
         long seq = 0, nextNs = System.nanoTime();
         byte[] stillBytes = null;
         int sw = 0, sh = 0;
@@ -247,6 +251,22 @@ public final class App {
             f.close();
         }
         while (running) {
+            int req = camRequest;
+            if (req >= 0 && still == null && cap != null && srcFps == 0) { // live camera: switch without restarting
+                camRequest = -1;
+                VideoCapture next = new VideoCapture(req, CameraList.api());
+                if (next.isOpened()) {
+                    next.set(CAP_PROP_FRAME_WIDTH, 1280);
+                    next.set(CAP_PROP_FRAME_HEIGHT, 720);
+                    VideoCapture old = cap;
+                    cap = next;
+                    old.release();
+                    camSwitched = req;
+                } else {
+                    next.release();
+                    camSwitched = -2 - req; // failed: encoded negative
+                }
+            }
             try (PointerScope scope = new PointerScope()) {
                 byte[] data;
                 int w, h;
@@ -338,7 +358,7 @@ public final class App {
 
         try (HandTracker handTracker = new HandTracker(modelDir, 2);
              FaceTracker faceTracker = new FaceTracker(modelDir);
-             VideoCapture cap = source != null && !isImage(source) ? new VideoCapture(source) : source != null ? null : new VideoCapture(camera, CAP_DSHOW)) {
+             VideoCapture cap = source != null && !isImage(source) ? new VideoCapture(source) : source != null ? null : new VideoCapture(camera, CameraList.api())) {
             Mat still = null;
             double srcFps = 0;
             if (source != null && isImage(source)) {
@@ -375,6 +395,9 @@ public final class App {
             java.util.Arrays.fill(lastLogged, Gesture.NONE);
             int lastPeople = 1;
             boolean wasLaser = false, clearLatched = false, vcamActive = false;
+            int vcamW = 0, vcamH = 0;
+            List<CameraList.Cam> cams = source == null ? CameraList.list(camera) : List.of();
+            int curCam = camera;
             double clearHold = 0;
             double[] penGrace = new double[HandSlots.N];
             GestureMode lastMode = GestureMode.HAPPY;
@@ -630,11 +653,46 @@ public final class App {
                     }
                     g2.dispose();
 
+                    // camera switching (key K): next camera in the list, without our own virtual camera
+                    if (camNext) {
+                        camNext = false;
+                        if (cams.size() < 2) log.add(EventLog.Kind.GESTURE, cams.isEmpty() ? "NO CAMERA LIST" : "ONLY ONE CAMERA", t);
+                        else {
+                            int pos = 0;
+                            for (int i = 0; i < cams.size(); i++) if (cams.get(i).index() == curCam) pos = i;
+                            CameraList.Cam nx = cams.get((pos + 1) % cams.size());
+                            camRequest = nx.index();
+                            log.add(EventLog.Kind.GESTURE, "CAMERA: " + nx.name().toUpperCase() + " ...", t);
+                        }
+                    }
+                    int sw = camSwitched;
+                    if (sw != -1) {
+                        camSwitched = -1;
+                        if (Boolean.getBoolean("gesturefx.debug")) System.out.println("[camera] switched result " + sw + " of " + cams);
+                        if (sw >= 0) {
+                            curCam = sw;
+                            String nm = "CAMERA " + sw;
+                            for (CameraList.Cam cc : cams) if (cc.index() == sw) nm = cc.name();
+                            log.add(EventLog.Kind.GESTURE, "CAMERA: " + nm.toUpperCase(), t);
+                        } else {
+                            curCam = -2 - sw; // the next press moves on to the camera after the broken one
+                            String nm = "CAMERA " + curCam;
+                            for (CameraList.Cam cc : cams) if (cc.index() == curCam) nm = cc.name();
+                            log.add(EventLog.Kind.GESTURE, nm.toUpperCase() + " WON'T OPEN", t);
+                        }
+                    }
+
                     // 6. virtual camera: the same video + effects, but without tracking overlays
                     if (vcamWanted != vcamActive) {
                         vcamActive = vcamWanted;
-                        if (vcamActive) vcam.start(w, h); else vcam.stop();
+                        if (vcamActive) { vcam.start(w, h); vcamW = w; vcamH = h; } else vcam.stop();
                         log.add(EventLog.Kind.GESTURE, vcamActive ? "VIRTUAL CAMERA ON" : "VIRTUAL CAMERA OFF", t);
+                    }
+                    if (vcam.isOn() && (w != vcamW || h != vcamH)) { // camera switched to another resolution
+                        vcam.stop();
+                        vcam.start(w, h);
+                        vcamW = w;
+                        vcamH = h;
                     }
                     if (vcam.isOn()) {
                         BufferedImage clean = toImage(cf);

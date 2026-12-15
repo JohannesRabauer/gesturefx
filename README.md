@@ -93,6 +93,22 @@ Options: `-Dgesturefx.vcamMirror=true` mirrors the output (the preview in the wi
 written words read correctly to you and appear reversed to others unless you set this), `-Dgesturefx.vcamBackend=auto|native|python`,
 `-Dgesturefx.python=py` picks another Python, `-Dgesturefx.vcamArgs=--dry-run` tests the python pipe without any driver.
 
+## Switching cameras
+Press `K` while the app runs to switch to the next camera (the list wraps around). GestureFX's own virtual camera is
+left out. A camera that cannot be opened is skipped and the current one keeps running. If the virtual camera is on and
+the new camera has another resolution, it is restarted automatically. `App <index>` still picks the first camera.
+
+## Other operating systems
+The tracking, effects and HUD are plain Java + OpenCV and the Maven profiles pick the matching native libraries
+(Linux x64/arm64, macOS arm64/x64, Windows x64; override with `-Djavacpp.platform=...`). Camera capture uses the native
+OpenCV backend (DirectShow / AVFoundation / V4L2). **Only Windows 11 has been tested.**
+* **Camera names for `K`:** Windows via `gfxvcam_host list`, Linux from `/sys/class/video4linux` (loopback devices are
+  skipped), macOS shows numbered cameras.
+* **Virtual camera:** the built-in route is Windows 11 only. On Linux the Python bridge writes to a `v4l2loopback`
+  device (`sudo modprobe v4l2loopback exclusive_caps=1 card_label=GestureFX`, `pip install pyvirtualcam`); on macOS
+  pyvirtualcam uses the OBS Virtual Camera (install OBS once and start its virtual camera). A native macOS camera
+  extension needs Apple signing/notarization and is not implemented.
+
 ## Several people (up to 3)
 By default up to 3 people are tracked at once; `P` lowers the limit (faces: the N largest, hands: 2 per person), which keeps
 stray detections (posters, reflections) out and saves time. Each person has their own face analysis (blinks, gaze, smile, face

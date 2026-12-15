@@ -2,6 +2,8 @@
 //
 //   gfxvcam_host run [--name "GestureFX Camera"]   create the virtual camera (session lifetime), print READY, stay until
 //                                                  stdin is closed, then remove it. The Java app starts it like this.
+//   gfxvcam_host list                              print the DirectShow cameras as "CAM <index> <name>" (same order as
+//                                                  OpenCV's CAP_DSHOW index)
 //   gfxvcam_host register [user|machine]           register the COM class of gfxvcam.dll (next to this exe)
 //   gfxvcam_host unregister [user|machine]
 //
@@ -13,6 +15,7 @@
 #include <mfapi.h>
 #include <mfidl.h>
 #include <mferror.h>
+#include <dshow.h>
 
 #include <cstdio>
 #include <string>
@@ -67,6 +70,36 @@ static int RegisterCom(bool machine, bool remove) {
     return 0;
 }
 
+static int ListCameras() {
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    ICreateDevEnum* dev = nullptr;
+    if (FAILED(CoCreateInstance(CLSID_SystemDeviceEnum, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dev)))) { printf("ERROR no device enumerator\n"); return 2; }
+    IEnumMoniker* en = nullptr;
+    if (dev->CreateClassEnumerator(CLSID_VideoInputDeviceCategory, &en, 0) != S_OK) { dev->Release(); printf("END\n"); return 0; }
+    IMoniker* mon = nullptr;
+    for (int i = 0; en->Next(1, &mon, nullptr) == S_OK; i++) {
+        std::string name = "?";
+        IPropertyBag* bag = nullptr;
+        if (SUCCEEDED(mon->BindToStorage(nullptr, nullptr, IID_PPV_ARGS(&bag)))) {
+            VARIANT v;
+            VariantInit(&v);
+            if (SUCCEEDED(bag->Read(L"FriendlyName", &v, nullptr)) && v.vt == VT_BSTR) {
+                int n = WideCharToMultiByte(CP_UTF8, 0, v.bstrVal, -1, nullptr, 0, nullptr, nullptr);
+                name.assign(n > 1 ? n - 1 : 0, '\0');
+                WideCharToMultiByte(CP_UTF8, 0, v.bstrVal, -1, name.data(), n, nullptr, nullptr);
+            }
+            VariantClear(&v);
+            bag->Release();
+        }
+        printf("CAM %d %s\n", i, name.c_str());
+        mon->Release();
+    }
+    en->Release();
+    dev->Release();
+    printf("END\n");
+    return 0;
+}
+
 static int Run(const std::wstring& name) {
     {   // Frame Server runs as LocalService and only sees machine-wide COM registrations
         HKEY k;
@@ -104,6 +137,7 @@ static int Run(const std::wstring& name) {
 
 int wmain(int argc, wchar_t** argv) {
     std::wstring cmd = argc > 1 ? argv[1] : L"run";
+    if (cmd == L"list") return ListCameras();
     if (cmd == L"register" || cmd == L"unregister") {
         bool machine = argc > 2 && std::wstring(argv[2]) == L"machine";
         return RegisterCom(machine, cmd == L"unregister");
