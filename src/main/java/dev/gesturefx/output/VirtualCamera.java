@@ -48,6 +48,7 @@ public final class VirtualCamera implements AutoCloseable {
     private byte[] pending;
     private volatile boolean running;
     private volatile String status = "OFF";
+    private volatile boolean setupNeeded;
     private int w, h;
     private volatile long sent;
     private boolean mirror;
@@ -56,6 +57,11 @@ public final class VirtualCamera implements AutoCloseable {
     /** "OFF", "STARTING", "ON <device>" or "ERROR <reason>": shown in the HUD. */
     public String status() {
         return status;
+    }
+
+    /** True when the last start failed only because the built-in camera was never set up (see {@link VcamSetup}). */
+    public boolean setupNeeded() {
+        return setupNeeded;
     }
 
     public boolean isOn() {
@@ -81,6 +87,7 @@ public final class VirtualCamera implements AutoCloseable {
         w = width;
         h = height;
         mirror = Boolean.getBoolean("gesturefx.vcamMirror");
+        setupNeeded = false;
         String backend = System.getProperty("gesturefx.vcamBackend", "auto").toLowerCase();
         boolean nativeAvailable = System.getProperty("os.name", "").startsWith("Windows") && Files.isRegularFile(hostExe());
         if (!backend.equals("python") && nativeAvailable && w * h * 3 <= MAX_BYTES) {
@@ -88,8 +95,11 @@ public final class VirtualCamera implements AutoCloseable {
             if (backend.equals("native") || !Files.isRegularFile(Path.of(System.getProperty("gesturefx.vcamScript", "tools/vcam.py")))) return;
             // auto: fall through to python; keep the native error text if python cannot start either
         } else if (backend.equals("native")) {
-            status = "ERROR native camera not available (build native/vcam)";
+            setupNeeded = VcamSetup.isWindows();
+            status = "ERROR native camera not available (run tools\\setup-vcam.ps1)";
             return;
+        } else if (!backend.equals("python") && VcamSetup.isWindows()) {
+            setupNeeded = true; // Windows without the helper next to the app: ask the user to set it up
         }
         startPython();
     }
@@ -195,7 +205,10 @@ public final class VirtualCamera implements AutoCloseable {
             String line;
             while ((line = r.readLine()) != null) {
                 if (line.startsWith("READY ")) status = "ON " + line.substring(6);
-                else if (line.startsWith("ERROR ")) status = line;
+                else if (line.startsWith("ERROR ")) {
+                    status = line;
+                    if (line.contains("NOT_REGISTERED")) setupNeeded = true;
+                }
                 if (Boolean.getBoolean("gesturefx.debug")) System.out.println("[vcam] " + line);
             }
         } catch (IOException ignored) {

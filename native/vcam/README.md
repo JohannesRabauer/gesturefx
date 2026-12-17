@@ -15,7 +15,9 @@ GestureFX (Java)  --frames-->  %ProgramData%\GestureFX\vcam.frame  --read-->  gf
   `MFCreateVirtualCamera` is loaded from `mfsensorgroup.dll`.
 * `src/vcam_probe.cpp` – reads the camera back through Media Foundation like an app would; saves a BMP, prints the fps.
 * `src/frame_shm.h` – the shared-file layout (also mirrored in `VirtualCamera.java`).
-* `build.bat` – MSVC Build Tools 2019 + Windows SDK. Output in `bin/` (git-ignored).
+* `build.bat` – MSVC Build Tools (any recent version, found with vswhere) + Windows SDK. Output in `bin/` (git-ignored);
+  `gfxvcam.dll` and `gfxvcam_host.exe` are also copied to `prebuilt/`, which is **committed** so that users need no
+  compiler: `tools/setup-vcam.ps1` copies them to `bin/`. Rebuild and commit `prebuilt/` after changing the C++ code.
 
 Registration must be **machine-wide** (HKLM): with a per-user (HKCU) registration the Frame Server (LocalService) fails
 with `0x80070003` and "Streams: 0". `tools/setup-vcam.ps1` does it with a UAC prompt. The DLL stays loaded by the Frame

@@ -19,6 +19,7 @@ import dev.gesturefx.gesture.GestureRecognizer;
 import dev.gesturefx.gesture.FaceTargets;
 import dev.gesturefx.gesture.GestureMode;
 import dev.gesturefx.music.MusicStage;
+import dev.gesturefx.output.VcamSetup;
 import dev.gesturefx.output.VirtualCamera;
 import dev.gesturefx.gesture.HandSlots;
 import dev.gesturefx.gesture.HeadTouch;
@@ -100,6 +101,8 @@ public final class App {
     }
 
     private final VirtualCamera vcam = new VirtualCamera();
+    private volatile JFrame mainFrame;
+    private volatile boolean vcamSetupAsked; // the one-time setup dialog is shown at most once per run
     private volatile int camSwitched = -1;  // capture thread result: opened index, or -2-index when it failed
     private final java.util.concurrent.atomic.AtomicReference<VideoCapture> camReady = new java.util.concurrent.atomic.AtomicReference<>();
     private volatile boolean camBusy;      // a camera is being tested in the background
@@ -164,6 +167,7 @@ public final class App {
         panel.setPreferredSize(new Dimension(1280, 720));
 
         JFrame frame = new JFrame("GestureFX");
+        mainFrame = frame;
         frame.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
         frame.getContentPane().setBackground(Theme.BG);
         frame.add(panel);
@@ -839,7 +843,7 @@ public final class App {
                     // 6. virtual camera: the same video + effects, but without tracking overlays
                     if (vcamWanted != vcamActive) {
                         vcamActive = vcamWanted;
-                        if (vcamActive) { vcam.start(w, h); vcamW = w; vcamH = h; } else vcam.stop();
+                        if (vcamActive) { vcam.start(w, h); vcamW = w; vcamH = h; offerVcamSetup(); } else vcam.stop();
                         log.add(EventLog.Kind.GESTURE, vcamActive ? "VIRTUAL CAMERA ON" : "VIRTUAL CAMERA OFF", t);
                     }
                     if (vcam.isOn() && (w != vcamW || h != vcamH)) { // camera switched to another resolution
@@ -1001,6 +1005,22 @@ public final class App {
             g.setColor(Color.WHITE);
             for (int i = 0; i < 21; i++) g.fillOval((int) h.x[i] - 3, (int) h.y[i] - 3, 6, 6);
         }
+    }
+
+    /** The built-in virtual camera has to be registered once: ask the user (in the background, never blocking the loop). */
+    private void offerVcamSetup() {
+        if (!vcam.setupNeeded() || vcamSetupAsked) return;
+        vcamSetupAsked = true;
+        Thread t = new Thread(() -> {
+            for (int i = 0; i < 40 && vcam.status().equals("STARTING"); i++) { // a working fallback needs no setup
+                try { Thread.sleep(100); } catch (InterruptedException e) { return; }
+            }
+            if (vcam.status().startsWith("ON")) return;
+            vcamWanted = false; // the failed start is over; the user presses V again after the setup
+            if (VcamSetup.offer(mainFrame)) vcamSetupAsked = false;
+        }, "gesturefx-vcam-setup");
+        t.setDaemon(true);
+        t.start();
     }
 
     private static BufferedImage toImage(CamFrame f) {

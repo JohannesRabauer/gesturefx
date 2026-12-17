@@ -116,16 +116,28 @@ never clicks.
 ## Virtual camera (Teams / Zoom / Meet)
 Press `V` to publish the video **with effects but without the tracking overlay** as a webcam called **GestureFX Camera**.
 
-**Built-in Windows 11 camera (preferred, no OBS, no Python, no driver):** `native/vcam` contains a Media Foundation
-camera source that Windows' own virtual-camera API (`MFCreateVirtualCamera`) hosts. The app starts a tiny helper
-(`gfxvcam_host.exe`) that creates the camera while GestureFX runs and removes it when you stop (`V` again or quit); the
-frames travel through a shared file in `%ProgramData%\GestureFX`. One-time setup (needs the MSVC Build Tools + Windows
-SDK to build, and one UAC prompt to register one COM class machine-wide, because Windows' Frame Server runs as
-LocalService):
+**Built-in Windows 11 camera (preferred, no OBS, no Python, no driver, no compiler):** `native/vcam` contains a Media
+Foundation camera source that Windows' own virtual-camera API (`MFCreateVirtualCamera`) hosts. The compiled files are
+part of the repository (`native/vcam/prebuilt`). The app starts a tiny helper (`gfxvcam_host.exe`) that creates the
+camera while GestureFX runs and removes it when you stop (`V` again or quit); the frames travel through a shared file in
+`%ProgramData%\GestureFX`.
+
+**One-time setup** (Windows asks once for administrator permission, because it registers one COM class machine-wide and
+Windows' Frame Server runs as LocalService). Either way works:
+
+* **From the app:** press `V`. If the camera is not set up yet, a dialog explains it and offers **Set up now**.
+* **From PowerShell**, in the repository folder:
 
 ```powershell
-.\tools\setup-vcam.ps1          # build + register   (.\tools\setup-vcam.ps1 -Remove undoes it)
+.\tools\setup-vcam.ps1          # register   (.\tools\setup-vcam.ps1 -Remove undoes it)
 ```
+
+Then press `V` again and pick **GestureFX Camera** in Teams, Zoom or Meet. Keep the repository where it is (the
+registration points at its `native/vcam/bin` folder) or run the script again after moving it.
+Only when the prebuilt files are missing or you change the C++ code does the script build them, which needs the
+[Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
+(`winget install Microsoft.VisualStudio.2022.BuildTools --override "--quiet --wait --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"`);
+`native/vcam/build.bat` also refreshes `native/vcam/prebuilt`.
 
 Details: `native/vcam/README.md`. Output is 1280x720 @ 30 fps; other input sizes are scaled.
 
