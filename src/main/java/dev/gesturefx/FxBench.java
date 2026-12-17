@@ -23,7 +23,7 @@ import javax.imageio.ImageIO;
 
 /**
  * Drives EffectManager with synthetic hands/faces, no camera or models needed.
- * Usage: FxBench bench | sheets outDir | fps outDir
+ * Usage: FxBench bench | sheets outDir | fps outDir | docs outDir | clips outDir
  */
 public final class FxBench {
     interface Scene { void tick(EffectManager fx, int w, int h, int i, double t, double dt); }
@@ -95,10 +95,15 @@ public final class FxBench {
     // ------------------------------------------------------------------ scenes
 
     static Scene gesture(Gesture gs) {
+        return gesture(gs, Integer.MAX_VALUE);
+    }
+
+    /** The gesture is shown anew every {@code every} frames (its opening burst repeats). */
+    static Scene gesture(Gesture gs, int every) {
         return (fx, w, h, i, t, dt) -> {
             double s = h * 0.14;
             Hand hd = hand(w * 0.5 + Math.sin(t * 2) * w * 0.05, h * 0.62, s);
-            fx.hand(0, dt, w, h, gs, hd, i == 0, t);
+            fx.hand(0, dt, w, h, gs, hd, i % every == 0, t);
             fx.step(dt);
         };
     }
@@ -184,8 +189,13 @@ public final class FxBench {
     }
 
     static Scene smash() {
+        return smash(Integer.MAX_VALUE);
+    }
+
+    /** One smash every {@code every} frames. */
+    static Scene smash(int every) {
         return (fx, w, h, i, t, dt) -> {
-            if (i == 0) fx.smash(w * 0.5, h * 0.5, w, h);
+            if (i % every == 0) fx.smash(w * 0.5, h * 0.5, w, h);
             fx.step(dt);
         };
     }
@@ -215,6 +225,154 @@ public final class FxBench {
                 fx.step(dt);
             } catch (Exception e) { throw new RuntimeException(e); }
         };
+    }
+
+    // ------------------------------------------------------------------ clips (looping videos for the website)
+
+    interface Overlay { void draw(Graphics2D g, int w, int h); }
+
+    /**
+     * A looping clip: {@code frames} long, recorded after {@code warm} frames of run-up, and the {@code fade} frames
+     * that follow the end are cross-faded over the start, so the last frame leads into the first.
+     */
+    record Clip(String name, Scene scene, int frames, int warm, int fade, Overlay over) {
+        Clip(String name, Scene scene, int frames, int warm, int fade) { this(name, scene, frames, warm, fade, null); }
+    }
+
+    /** Two flaming fists, swaying. */
+    static Scene fists() {
+        return (fx, w, h, i, t, dt) -> {
+            for (int sl = 0; sl < 2; sl++) {
+                Hand hd = hand(w * (0.32 + 0.36 * sl) + Math.sin(t * 2 + sl * 2) * w * 0.04, h * 0.72 + Math.cos(t * 3 + sl) * h * 0.03, h * 0.26);
+                fx.hand(sl, dt, w, h, Gesture.FIST, hd, false, t);
+            }
+            fx.step(dt);
+        };
+    }
+
+    /** Two index fingertips pulled apart and brought back together once every {@code n} frames, lightning in between. */
+    static Scene lightningPull(int n) {
+        return (fx, w, h, i, t, dt) -> {
+            double a = Math.PI * 2 * i / n, gap = w * (0.21 - 0.11 * Math.cos(a));
+            fx.lightning(true, w * 0.5 - gap, h * 0.56 + Math.sin(a) * h * 0.08, w * 0.5 + gap, h * 0.5 - Math.sin(2 * a) * h * 0.07, dt, w, h);
+            fx.step(dt);
+        };
+    }
+
+    /** DRAW: a flower of six petals, each in the next ink colour, then the clear gesture; repeats every {@code n} frames. */
+    static Scene inkFlower(int n) {
+        return (fx, w, h, i, t, dt) -> {
+            int k = i % n, per = n * 12 / 100, hold = n * 78 / 100, wipe = n * 89 / 100;
+            double cx = w * 0.5, cy = h * 0.5;
+            if (k < 6 * per) {
+                if (k % per == 0) fx.nextInkColor(w * 0.86, h * 0.76, w, h); // the other hand's thumbs up
+                double u = (k % per) / (per - 1.0), a = Math.PI / 3 * (k / per) - Math.PI / 2 + (u - 0.5) * 0.9, r = h * 0.42 * Math.sin(Math.PI * u);
+                fx.inkDraw(0, cx + Math.cos(a) * r * 1.25, cy + Math.sin(a) * r, 1.3, w, h);
+            } else if (k >= hold && k < wipe) {
+                fx.inkClearProgress(cx, cy, (k - hold + 1.0) / (wipe - hold));
+            } else if (k == wipe) {
+                fx.inkClear(cx, cy, w, h);
+            }
+            fx.step(dt);
+        };
+    }
+
+    /** MUSIC: the teacher's melody played note by note (16 frames each) over a running beat grid (4 frames per step). */
+    static Clip musicClip() {
+        dev.gesturefx.music.MusicStage ms = new dev.gesturefx.music.MusicStage();
+        int[][] phrase = {{5, 1}, {7, 1}, {6, 1}, {5, 1}, {3, 2}, {4, 2}, {5, 3}, {7, 3}, {10, 1}, {8, 1}, {7, 2}, {5, 3}}; // MusicStage.PHRASE
+        int n = phrase.length * 16;
+        Random rnd = new Random(5);
+        Scene sc = (fx, w, h, i, t, dt) -> {
+            int k = i % n, idx = k / 16, sub = k % 16;
+            double u = Math.min(1, sub / 8.0), from = phrase[(idx + phrase.length - 1) % phrase.length][0];
+            double pos = from + (phrase[idx][0] - from) * u * u * (3 - 2 * u); // glide to the note, then hold it
+            double x = w * 0.677, y = h * 0.80 - (pos + 0.5) / 11.0 * h * 0.65;
+            ms.preview((int) Math.round(pos), phrase[idx][1], x, y, 4, 112, k / 4 % 16, w * 0.31, h * 0.45, true, idx);
+            ms.previewExtras(2, 0.3, true, k >= n - 16 ? (n - k) / 16.0 : 0); // a drum fill on the last beat
+            if (sub == 8) {
+                for (int j = 0; j < 14; j++) { // the note lands
+                    dev.gesturefx.fx.Particle p = new dev.gesturefx.fx.Particle();
+                    p.shape = dev.gesturefx.fx.Particle.Shape.STAR;
+                    double a = rnd.nextDouble() * Math.PI * 2, v = 60 + rnd.nextDouble() * 200;
+                    p.x = x; p.y = y; p.vx = Math.cos(a) * v; p.vy = Math.sin(a) * v - 60; p.drag = 1.5;
+                    p.maxLife = p.life = 0.5 + rnd.nextDouble() * 0.4; p.size = 7 + rnd.nextDouble() * 9; p.endScale = 0.3f;
+                    p.color = Color.getHSBColor(0.5f + 0.03f * j, 0.6f, 1f);
+                    fx.spawn(p);
+                }
+            }
+            fx.step(dt);
+        };
+        return new Clip("music", sc, n, n, 8, ms::render);
+    }
+
+    /** The website's clips. Lengths follow each scene's own rhythm so that the end meets the start. */
+    static Clip[] clips() {
+        return new Clip[] {
+            new Clip("hearts", gesture(Gesture.LOVE, 120), 120, 220, 15),         // burst 20 frames in
+            new Clip("rainbow", rainbow(), 119, 238, 15),                         // 7 waves of 17 frames
+            new Clip("confetti", gesture(Gesture.THUMBS_UP, 120), 120, 220, 15),
+            new Clip("stars", gesture(Gesture.PEACE), 90, 60, 15),
+            new Clip("fireworks", gesture(Gesture.ROCK), 120, 60, 15),            // 10 bursts of 12 frames
+            new Clip("fire", fists(), 90, 45, 15),
+            new Clip("finger-gun", shot(), 94, 94, 8),                            // one swing of the beam is 94.2 frames
+            new Clip("laser-eyes", laser(), 126, 126, 8),                         // two sweeps of 62.8 frames
+            new Clip("lightning", lightningPull(96), 96, 96, 6),
+            new Clip("fireball", fireball(), 96, 96, 15),                         // 4 throws
+            new Clip("hulk-smash", smash(60), 120, 222, 12),                      // two smashes, the first 18 frames in
+            new Clip("ink", inkFlower(180), 180, 180, 10),
+            musicClip()};
+    }
+
+    /** {@code top} drawn over {@code base} at the given opacity. */
+    static BufferedImage blend(BufferedImage base, BufferedImage top, double alpha) {
+        Graphics2D g = base.createGraphics();
+        g.setComposite(java.awt.AlphaComposite.SrcOver.derive((float) alpha));
+        g.drawImage(top, 0, 0, null);
+        g.dispose();
+        return base;
+    }
+
+    static File frameFile(File dir, String clip, int i) {
+        return new File(new File(dir, clip), String.format("%04d.png", i));
+    }
+
+    /** Renders one clip as dir/name/0000.png ... */
+    static void clip(File dir, Clip c, int w, int h, double fps, long seed) throws Exception {
+        new File(dir, c.name()).mkdirs();
+        EffectManager fx = new EffectManager(seed);
+        Random shakeRnd = new Random(seed);
+        double dt = 1 / fps;
+        BufferedImage[] head = new BufferedImage[c.fade()];
+        for (int i = 0; i < c.warm() + c.frames() + c.fade(); i++) {
+            c.scene().tick(fx, w, h, i, i * dt, dt);
+            int k = i - c.warm();
+            if (k < 0) continue;
+            BufferedImage img = background(w, h);
+            Graphics2D g = img.createGraphics();
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            double sh = fx.shake(); // the app shakes the whole picture; here the effects move over the still backdrop
+            if (sh > 0.5) g.translate((shakeRnd.nextDouble() - 0.5) * sh, (shakeRnd.nextDouble() - 0.5) * sh);
+            fx.render(g);
+            if (c.over() != null) c.over().draw(g, w, h);
+            g.dispose();
+            if (k < c.fade()) head[k] = img;
+            else if (k < c.frames()) ImageIO.write(img, "png", frameFile(dir, c.name(), k));
+            else ImageIO.write(blend(img, head[k - c.frames()], (k - c.frames() + 1.0) / (c.fade() + 1)), "png", frameFile(dir, c.name(), k - c.frames()));
+        }
+    }
+
+    /** dir/featured: {@code seg} frames of each named clip back to back, cross-faded over {@code fade} frames, the last into the first. */
+    static void montage(File dir, Clip[] all, String[] names, int seg, int fade) throws Exception {
+        new File(dir, "featured").mkdirs();
+        int[] len = new int[names.length];
+        for (int k = 0; k < names.length; k++) for (Clip c : all) if (c.name().equals(names[k])) len[k] = c.frames();
+        for (int j = 0; j < names.length * seg; j++) {
+            int k = j / seg, l = j % seg, prev = (k + names.length - 1) % names.length;
+            BufferedImage img = ImageIO.read(frameFile(dir, names[k], l % len[k]));
+            if (l < fade) img = blend(ImageIO.read(frameFile(dir, names[prev], (seg + l) % len[prev])), img, (l + 1.0) / (fade + 1));
+            ImageIO.write(img, "png", frameFile(dir, "featured", j));
+        }
     }
 
     // ------------------------------------------------------------------ runners
@@ -341,6 +499,13 @@ public final class FxBench {
         }
         String dir = a[1];
         new File(dir).mkdirs();
+        if (mode.equals("clips")) { // one looping PNG sequence per effect for the project website, plus a montage
+            docBackground = true;
+            Clip[] all = clips();
+            for (Clip c : all) clip(new File(dir), c, 960, 540, 30, 7);
+            montage(new File(dir), all, new String[] {"laser-eyes", "rainbow", "fireball", "lightning", "hulk-smash", "fireworks"}, 75, 12);
+            return;
+        }
         if (mode.equals("docs")) { // one picture per effect for the project website
             docBackground = true;
             Object[][] shots = {
