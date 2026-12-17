@@ -77,6 +77,17 @@ section { padding-block: var(--space) 0; }
 .stack .hud { grid-area: 1 / 1; transition: opacity .8s; }
 .stack .hud:not(.on) { opacity: 0; }
 
+/* people: the effects on webcam pictures */
+.people { display: grid; grid-template-columns: repeat(6, 1fr); gap: 24px 20px; margin: 32px 0 0; padding: 0; list-style: none; }
+.people li { grid-column: span 2; }
+.people li.wide { grid-column: span 3; }
+.people figure { margin: 0; }
+.people figcaption { margin-top: 12px; color: var(--muted); font-size: .95rem; }
+.people figcaption b { font: .9rem var(--mono); letter-spacing: .06em; color: var(--fg); font-weight: 400; }
+@media (max-width: 900px) { .people { grid-template-columns: 1fr 1fr; } .people li, .people li.wide { grid-column: auto; } .people li:first-child { grid-column: span 2; } }
+@media (max-width: 560px) { .people { grid-template-columns: 1fr; } .people li:first-child { grid-column: auto; } }
+.note.small { font-size: .85rem; }
+
 /* gallery */
 .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 28px 0 28px; }
 .tab { font: .95rem var(--mono); letter-spacing: .08em; min-height: 44px; padding: 10px 18px; border-radius: 999px; border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; transition: all .2s; }
