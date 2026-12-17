@@ -120,6 +120,30 @@ public final class FxBench {
         };
     }
 
+    /** Two index fingers pointing at each other: lightning between the fingertips. */
+    static Scene lightning() {
+        return (fx, w, h, i, t, dt) -> {
+            fx.lightning(true, w * 0.27, h * 0.62 + Math.sin(t * 3) * h * 0.03, w * 0.73, h * 0.5 - Math.sin(t * 2.3) * h * 0.04, dt, w, h);
+            fx.step(dt);
+        };
+    }
+
+    /** An open palm charging and throwing a fireball at the middle of the picture. */
+    static Scene fireball() {
+        return (fx, w, h, i, t, dt) -> {
+            fx.fireball(0, true, w * 0.3, h * 0.72, h * 0.13, w * 0.62, h * 0.36, false, dt, w, h);
+            fx.step(dt);
+        };
+    }
+
+    /** A finger-gun beam that ends on a face (the face itself is not drawn here: only the impact). */
+    static Scene faceHit() {
+        return (fx, w, h, i, t, dt) -> {
+            fx.gunLaserTo(0, true, w * 0.22, h * 0.7, w * 0.72, h * 0.34, true, dt, w, h);
+            fx.step(dt);
+        };
+    }
+
     /** The rainbow palm next to a confetti burst it should wipe. */
     static Scene rainbow() {
         return (fx, w, h, i, t, dt) -> {
@@ -322,7 +346,8 @@ public final class FxBench {
             Object[][] shots = {
                 {"hearts", gesture(Gesture.LOVE), 1.2}, {"fire", gesture(Gesture.FIST), 1.2}, {"fireworks", gesture(Gesture.ROCK), 0.45},
                 {"confetti", gesture(Gesture.THUMBS_UP), 1.2}, {"stars", gesture(Gesture.PEACE), 1.2}, {"rainbow", rainbow(), 1.0},
-                {"laser-eyes", laser(), 0.8}, {"finger-gun", shot(), 0.8}, {"hulk-smash", smash(), 0.22}, {"ink", ink(3), 3.0}};
+                {"laser-eyes", laser(), 0.8}, {"finger-gun", shot(), 0.8}, {"hulk-smash", smash(), 0.22}, {"ink", ink(3), 3.0},
+                {"lightning", lightning(), 0.8}, {"fireball", fireball(), 1.0}};
             { // the MUSIC group: ladder, chord cursor, beat grid and the teacher
                 dev.gesturefx.music.MusicStage ms = new dev.gesturefx.music.MusicStage();
                 int W = 960, H = 540;

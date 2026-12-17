@@ -24,6 +24,10 @@ public final class EffectManager {
     private final double[] palmTimer = new double[dev.gesturefx.gesture.HandSlots.N], palmCarry = new double[dev.gesturefx.gesture.HandSlots.N];
     private static final double WAVE_LIFE = 1.1, WAVE_GROWTH = 540;
     private final LaserEyes[] lasers = {new LaserEyes(), new LaserEyes(), new LaserEyes()}; // one per person
+    private final Lightning lightning = new Lightning();
+    private final Fireballs fireballs;
+    private int viewW = 1280, viewH = 720;
+    private double hitCarry, hitFlash;
     private double shake;
     private double haloCarry, breathCarry;
     private double clock;
@@ -35,6 +39,7 @@ public final class EffectManager {
     /** Seeded, so previews and benchmarks are reproducible. */
     public EffectManager(long seed) {
         rnd = new Random(seed);
+        fireballs = new Fireballs(particles, rnd, this::fireImpact);
     }
 
     private static List<Effect> newEffects() {
@@ -117,6 +122,9 @@ public final class EffectManager {
         clock += dt;
         ink.update(dt);
         shots.update(dt);
+        lightning.update(dt, particles);
+        fireballs.update(dt);
+        hitFlash = Math.max(0, hitFlash - dt);
         updateWaves(dt);
         particles.update(dt);
         shake *= Math.exp(-dt * 6);
@@ -197,9 +205,21 @@ public final class EffectManager {
         if (dx > 1e-9) t = Math.min(t, (w - x) / dx); else if (dx < -1e-9) t = Math.min(t, -x / dx);
         if (dy > 1e-9) t = Math.min(t, (h - y) / dy); else if (dy < -1e-9) t = Math.min(t, -y / dy);
         t = Math.max(t, 80);
-        double ex = x + dx * t, ey = y + dy * t, unit = Math.max(2.5, h * 0.0045);
+        gunLaserTo(slot, true, x, y, x + dx * t, y + dy * t, false, dt, w, h);
+    }
+
+    /** Finger gun beam that ends at (ex, ey); {@code hit} = it ends on a face, which gets the full impact. */
+    public void gunLaserTo(int slot, boolean on, double x, double y, double ex, double ey, boolean hit, double dt, int w, int h) {
+        if (!on) {
+            shots.hold(slot, false, 0, 0, 0, 0, 0, dt);
+            return;
+        }
+        viewW = w;
+        viewH = h;
+        double unit = Math.max(2.5, h * 0.0045);
         shots.hold(slot, true, x, y, ex, ey, unit, dt);
         particles.viewport(w, h);
+        if (hit) hitBurst(ex, ey, false, dt);
         for (int k = 0; k < 2; k++) { // sparks where the beam lands
             Particle p = new Particle();
             p.shape = Particle.Shape.CIRCLE;
@@ -218,6 +238,133 @@ public final class EffectManager {
             p.colorEnd = new Color(20, 90, 200);
             particles.add(p, rnd.nextDouble() * dt);
         }
+    }
+
+    /** A beam is landing on a face: a hot flash and a steady shower of sparks, a ring now and then, a little shake. */
+    private void hitBurst(double x, double y, boolean red, double dt) {
+        Color hot = red ? new Color(255, 120, 80) : new Color(130, 220, 255), core = red ? new Color(255, 235, 215) : Color.WHITE;
+        hitCarry += dt;
+        if (hitCarry >= 0.3) {
+            hitCarry = 0;
+            hitFlash = 0.12;
+            Particle fl = new Particle();
+            fl.x = x;
+            fl.y = y;
+            fl.size = viewH * 0.07;
+            fl.maxLife = fl.life = 0.16;
+            fl.color = core;
+            fl.colorEnd = hot;
+            particles.add(fl);
+            Particle ring = new Particle();
+            ring.shape = Particle.Shape.RING;
+            ring.immune = true;
+            ring.x = x;
+            ring.y = y;
+            ring.size = viewH * 0.012;
+            ring.growth = viewH * 0.5;
+            ring.maxLife = ring.life = 0.4;
+            ring.color = hot;
+            particles.add(ring);
+            shake = Math.max(shake, 5);
+        }
+        for (int k = 0; k < 3; k++) {
+            Particle p = new Particle();
+            p.shape = Particle.Shape.CIRCLE;
+            p.x = x;
+            p.y = y;
+            double a = rnd.nextDouble() * Math.PI * 2, v = 120 + rnd.nextDouble() * 420;
+            p.vx = Math.cos(a) * v;
+            p.vy = Math.sin(a) * v;
+            p.drag = 2.0;
+            p.gravity = 260;
+            p.size = 2 + rnd.nextDouble() * 3.5;
+            p.trail = 0.05f;
+            p.endScale = 0.3f;
+            p.maxLife = p.life = 0.3 + rnd.nextDouble() * 0.4;
+            p.color = rnd.nextBoolean() ? hot : core;
+            p.colorEnd = red ? new Color(190, 40, 20) : new Color(20, 90, 200);
+            particles.add(p, rnd.nextDouble() * dt);
+        }
+    }
+
+    // ------------------------------------------------------------------ HERO group: lightning and fireballs
+
+    /** Lightning between two fingertips while {@code on}. */
+    public void lightning(boolean on, double x0, double y0, double x1, double y1, double dt, int w, int h) {
+        viewW = w;
+        viewH = h;
+        particles.viewport(w, h);
+        lightning.hold(on, x0, y0, x1, y1, Math.max(1.6, h * 0.0032), dt);
+    }
+
+    public boolean lightningOn() {
+        return lightning.isOn();
+    }
+
+    /**
+     * An open palm: a fireball grows in it and is thrown towards (tx, ty), shrinking as if it flew away from the camera.
+     * @return true in the frame a ball leaves the hand
+     */
+    public boolean fireball(int slot, boolean palm, double x, double y, double size, double tx, double ty, boolean faceTarget, double dt, int w, int h) {
+        viewW = w;
+        viewH = h;
+        particles.viewport(w, h);
+        return fireballs.hand(slot, palm, x, y, size, tx, ty, faceTarget, dt);
+    }
+
+    public boolean fireballActive() {
+        return fireballs.active();
+    }
+
+    private void fireImpact(double[] im) {
+        double x = im[0], y = im[1], r = Math.max(30, im[2]), big = im[3] > 0 ? 1.35 : 1;
+        EffectContext c = new EffectContext(0, viewW, viewH, null, true, 0, particles, rnd);
+        Particle flash = new Particle();
+        flash.x = x;
+        flash.y = y;
+        flash.size = r * 3.2 * big;
+        flash.maxLife = flash.life = 0.24;
+        flash.color = new Color(255, 250, 220);
+        flash.colorEnd = new Color(255, 120, 30);
+        particles.add(flash);
+        MoreEffects.ring(c, x, y, r * 0.2, 380 * big, new Color(255, 240, 200));
+        MoreEffects.ring(c, x, y, r * 0.16, 290 * big, new Color(255, 150, 40));
+        MoreEffects.ring(c, x, y, r * 0.12, 200 * big, new Color(200, 50, 20));
+        for (int i = 0; i < 46; i++) { // embers
+            Particle p = new Particle();
+            p.shape = Particle.Shape.CIRCLE;
+            p.x = x;
+            p.y = y;
+            double a = rnd.nextDouble() * Math.PI * 2, v = (120 + rnd.nextDouble() * 620) * big;
+            p.vx = Math.cos(a) * v;
+            p.vy = Math.sin(a) * v - 80;
+            p.drag = 1.6;
+            p.gravity = 380;
+            p.size = 2.5 + rnd.nextDouble() * 5;
+            p.trail = 0.06f;
+            p.endScale = 0.25f;
+            p.maxLife = p.life = 0.5 + rnd.nextDouble() * 0.9;
+            p.color = rnd.nextBoolean() ? new Color(255, 215, 110) : new Color(255, 150, 50);
+            p.colorEnd = new Color(190, 40, 10);
+            particles.add(p);
+        }
+        for (int i = 0; i < 14; i++) { // fire rolling outwards, then smoke
+            Particle p = new Particle();
+            p.shape = Particle.Shape.CIRCLE;
+            p.x = x + (rnd.nextDouble() - 0.5) * r * 0.5;
+            p.y = y + (rnd.nextDouble() - 0.5) * r * 0.5;
+            double a = rnd.nextDouble() * Math.PI * 2, v = 60 + rnd.nextDouble() * 260;
+            p.vx = Math.cos(a) * v;
+            p.vy = Math.sin(a) * v - 50;
+            p.drag = 2.0;
+            p.size = r * (0.5 + rnd.nextDouble() * 0.6);
+            p.growth = r * 0.6;
+            p.maxLife = p.life = 0.8 + rnd.nextDouble() * 0.7;
+            p.color = new Color(255, 140, 40);
+            p.colorEnd = new Color(50, 44, 40);
+            particles.add(p);
+        }
+        shake = Math.max(shake, 12 * big);
     }
 
     /** Hulk smash: two hands slammed together. Green shockwave, flying rubble, dust and a hard screen shake. */
@@ -375,11 +522,19 @@ public final class EffectManager {
 
     /** Laser eyes: beams from both irises towards the gaze point (normalised screen coordinates). */
     public void updateLaser(int person, boolean active, Face f, boolean[] open, double targetX, double targetY, double dt, int w, int h) {
+        updateLaser(person, active, f, open, targetX, targetY, false, dt, w, h);
+    }
+
+    /** As above; {@code hit} = the target point is another person's face: the beams end there and the face takes the impact. */
+    public void updateLaser(int person, boolean active, Face f, boolean[] open, double targetX, double targetY, boolean hit, double dt, int w, int h) {
+        viewW = w;
+        viewH = h;
         boolean ok = active && f != null && f.hasMesh;
+        if (ok && hit) hitBurst(targetX, targetY, true, dt);
         double[] ix = ok ? new double[] {f.x[IRIS_R], f.x[IRIS_L]} : null;
         double[] iy = ok ? new double[] {f.y[IRIS_R], f.y[IRIS_L]} : null;
         double faceH = ok ? f.dist(FOREHEAD, CHIN) : 100;
-        lasers[person].update(ok, ix, iy, open, targetX, targetY, faceH, 0.22 * w, dt, particles, rnd);
+        lasers[person].update(ok, ix, iy, open, targetX, targetY, faceH, hit ? 0 : 0.22 * w, dt, particles, rnd);
     }
 
     /** Single-person convenience (previews). */
@@ -398,7 +553,9 @@ public final class EffectManager {
         ink.render(g);
         for (LaserEyes l : lasers) l.render(g);
         shots.render(g);
+        lightning.render(g);
         particles.render(g);
+        fireballs.render(g);
     }
 
     public int particleCount() {

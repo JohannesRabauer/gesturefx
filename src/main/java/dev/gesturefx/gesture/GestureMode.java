@@ -14,8 +14,8 @@ import java.util.Set;
 public enum GestureMode {
     HAPPY("HAPPY", "POINT = HEARTS  /  I LOVE YOU = HEART RAIN  /  OPEN PALM = RAINBOW  /  THUMBS UP  /  PEACE  /  ROCK ON  /  OK",
         EnumSet.of(THUMBS_UP, PEACE, ROCK, LOVE, POINT, OPEN_PALM, OK_SIGN), Map.of(FINGER_GUN, POINT)),
-    HERO("HERO", "FIST = FLAMES  /  FINGER GUN = LASER  /  HAND ON HEAD = LASER EYES  /  CLAP = SMASH",
-        EnumSet.of(FIST, FINGER_GUN), Map.of(THUMBS_UP, FIST)),
+    HERO("HERO", "FIST = FLAMES  /  FINGER GUN = LASER, STOPS AT FACES  /  TOUCH 2 FINGERTIPS = LIGHTNING  /  ROCK ON = FIREBALL ALONG THE ARM  /  HAND ON HEAD = LASER EYES  /  CLAP = SMASH",
+        EnumSet.of(FIST, FINGER_GUN, POINT, ROCK), Map.of(THUMBS_UP, FIST, LOVE, ROCK)),
     DRAW("DRAW", "POINT = WRITE  /  2 FINGERS = ERASE  /  THUMB UP = NEW COLOR  /  BOTH PALMS 3 S = CLEAR",
         EnumSet.of(POINT, PEACE, THUMBS_UP, OPEN_PALM), Map.of(FINGER_GUN, POINT)),
     /** Instruments: the music stage reads finger counts and heights itself; the classifier result is not used. */

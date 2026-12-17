@@ -35,8 +35,10 @@ thumbs up, pointing and finger gun) are told apart by the group. Both hands gest
 | | Open palm | rainbow wave that **wipes every other effect** it reaches |
 | | Thumbs up / Peace / Rock on / OK | confetti / stars / fireworks / starburst |
 | **HERO** (`2`) | Fist | flaming fists |
-| | Finger gun | a laser from the fingertip for as long as you hold the pose |
-| | Hand on head or over the eyes | laser eyes, aimed at your gaze |
+| | Finger gun | a laser from the fingertip for as long as you hold the pose; it goes straight out of the finger and stops at the first face it crosses, yours included when you aim at it |
+| | Touch two index fingertips together, then pull them apart | a lightning stream between the fingertips, however far apart, for as long as both hands are visible with the index out (the finger gun of those hands is off meanwhile) |
+| | Rock on sign (index + pinky up) | a fireball is charged in the hand and thrown in the direction the arm points (like a Kamehameha), shrinking as it flies away, and explodes; it stops at a face on its way; keep the sign up for the next one |
+| | Hand on head or over the eyes | laser eyes, aimed at your gaze; a gaze that lands on another person's face hits that face |
 | | Clap or folded hands | Hulk smash: shockwave, rubble, dust, screen shake |
 | **DRAW** (`3`) | Point | write in the air (closer to the camera = thicker line) |
 | | Two fingers | eraser |
@@ -211,9 +213,23 @@ CAM + max(HAND, FACE) + FX. `TrackBench` (`mvn exec:java -Dexec.mainClass=dev.ge
 compares both hand paths on a still image or camera frame.
 
 ### HERO details
-**Finger laser.** Show the finger gun (index + thumb out): a laser beam runs from the fingertip along the finger to the edge
+**Finger laser.** Show the finger gun (index + thumb clearly out; an index finger with the thumb tucked or only loosely beside it is just pointing and shoots nothing): a laser beam runs from the fingertip along the finger to the edge
 of the picture and stays on while you hold the pose. A finger pointing straight at the camera shoots away from your head.
-**Laser eyes.** A hand (any shape except the finger gun, which only shoots from the finger) with a fingertip or the palm on the head zone (hair to nose) for a quarter of a second fires
+**Face hits.** A finger-gun beam goes straight out of the finger, exactly where you point, and ends at the first face it
+crosses, with a flash, sparks and a ring; that includes your own face when you point at it (a fingertip that is already
+inside a face shoots through it). A fireball thrown along the arm stops at a face on its way, but not at the face nearest to
+the throwing hand, which counts as the thrower's own. Laser eyes whose gaze lands on or near another
+person's face end on that face.
+**Lightning.** Touch the tips of two index fingers together to start it, then pull the hands apart: a jagged bolt with a
+second strand and side branches, rebuilt about 25 times a second, connects the fingertips at any distance. It stays on for
+as long as both hands are visible with the index finger out (it fades half a second after you drop one) and the finger gun of
+those two hands is switched off meanwhile.
+**Fireball.** The rock-on sign (index and pinky up; an I-love-you sign with the thumb out counts too) held for a third of a second charges a ball of fire in the hand (energy streams in from all sides)
+and throws it in the direction the arm points, which is read from the hand (wrist towards the fingers), so you aim by
+turning the arm like a Kamehameha. The ball shrinks as if it flew away from the camera, trails a comet tail of flames and
+embers, and explodes at the end of its flight or on the first face it meets. With the sign still up the next ball
+follows about a second later. A hand on the head does not throw (that is the laser eyes).
+**Laser eyes.** A hand (any shape, including a single pointing finger, except a real finger gun or the two hands of an active lightning, which do not trigger it) with a fingertip or the palm on the head zone (hair to nose) for a quarter of a second fires
 both eyes at your gaze point; they stop shortly after the hand leaves. A hand over the eyes can hide the face from the tracker,
 so the last good face is used for up to a second.
 **Hulk smash.** Two hands pressed together or folded (once per episode) = green shockwave, flying rubble, dust and a hard shake.

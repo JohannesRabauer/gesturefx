@@ -16,6 +16,7 @@ import dev.gesturefx.fx.EffectManager;
 import dev.gesturefx.gesture.ClapDetector;
 import dev.gesturefx.gesture.Gesture;
 import dev.gesturefx.gesture.GestureRecognizer;
+import dev.gesturefx.gesture.FaceTargets;
 import dev.gesturefx.gesture.GestureMode;
 import dev.gesturefx.music.MusicStage;
 import dev.gesturefx.output.VirtualCamera;
@@ -444,6 +445,12 @@ public final class App {
             java.util.Arrays.fill(eventsOf, List.of());
             double[] gunGrace = new double[HandSlots.N];
             boolean[] gunWas = new boolean[HandSlots.N];
+            double[] palmGrace = new double[HandSlots.N];   // rock-on sign (fireball) with a short grace for flickering frames
+            double lightGrace = 0;                           // lightning: while latched, the two hand slots and the last fingertips
+            int lightA = -1, lightB = -1;
+            double[] lightTip = new double[4];
+            double[][] armDir = new double[HandSlots.N][2];  // smoothed direction of each forearm (wrist towards the fingers)
+            boolean lightWas = false, gunHitWas = false, eyeHitWas = false;
             Face[] cachedFace = new Face[People.MAX];      // last good face per person: a hand on the face hides it from the tracker for a moment
             double[] cachedAt = new double[People.MAX], headHold = new double[People.MAX];
             boolean[] eyesOn = new boolean[People.MAX];
@@ -473,6 +480,9 @@ public final class App {
                     }
                     if (md != lastMode) { // switching groups: start clean and say so
                         java.util.Arrays.fill(gunGrace, 0);
+                        java.util.Arrays.fill(palmGrace, 0);
+                        lightGrace = 0;
+                        lightA = lightB = -1;
                         java.util.Arrays.fill(headHold, 0);
                         java.util.Arrays.fill(eyesOn, false);
                         fx.penOff();
@@ -625,13 +635,46 @@ public final class App {
                     for (int i = 0; i < People.MAX; i++) {
                         Face pf = crowd.persons[i].face;
                         if (pf != null && pf.hasMesh) { cachedFace[i] = pf; cachedAt[i] = t; }
-                        heroFace[i] = pf != null && pf.hasMesh ? pf : t - cachedAt[i] < 1.0 ? cachedFace[i] : null;
+                        heroFace[i] = pf != null && pf.hasMesh ? pf : t - cachedAt[i] < 2.0 ? cachedFace[i] : null;
                     }
+                    // lightning: touch two index fingertips to start it, then pull them apart; it stays on, however far apart,
+                    // for as long as both hands are visible with the index out. The finger gun of those two hands is off meanwhile.
+                    if (md == GestureMode.HERO) {
+                        if (lightA >= 0) {
+                            Hand ha = handSlots.slots[lightA].hand, hb = handSlots.slots[lightB].hand;
+                            boolean keep = ha != null && hb != null && handSlots.slots[lightA].recognizer.extended()[0] && handSlots.slots[lightB].recognizer.extended()[0];
+                            lightGrace = keep ? 0.3 : lightGrace - dt;
+                            if (lightGrace <= 0) lightA = lightB = -1;
+                        } else {
+                            for (int a = 0; a < HandSlots.N && lightA < 0; a++) {
+                                Hand ha = handSlots.slots[a].hand;
+                                if (ha == null || !handSlots.slots[a].recognizer.extended()[0]) continue;
+                                for (int b = a + 1; b < HandSlots.N; b++) {
+                                    Hand hb = handSlots.slots[b].hand;
+                                    if (hb == null || !handSlots.slots[b].recognizer.extended()[0]) continue;
+                                    double d = Math.hypot(ha.x[Hand.INDEX_TIP] - hb.x[Hand.INDEX_TIP], ha.y[Hand.INDEX_TIP] - hb.y[Hand.INDEX_TIP]);
+                                    if (d < 0.55 * Math.min(ha.size(), hb.size())) { lightA = a; lightB = b; lightGrace = 0.3; break; }
+                                }
+                            }
+                        }
+                    } else { lightA = lightB = -1; lightGrace = 0; }
+                    boolean lightOn = lightA >= 0;
+                    if (lightOn) {
+                        Hand ha = handSlots.slots[lightA].hand, hb = handSlots.slots[lightB].hand;
+                        if (ha != null) { lightTip[0] = ha.x[Hand.INDEX_TIP]; lightTip[1] = ha.y[Hand.INDEX_TIP]; }
+                        if (hb != null) { lightTip[2] = hb.x[Hand.INDEX_TIP]; lightTip[3] = hb.y[Hand.INDEX_TIP]; }
+                        gunGrace[lightA] = 0;
+                        gunGrace[lightB] = 0;
+                    }
+                    fx.lightning(lightOn, lightTip[0], lightTip[1], lightTip[2], lightTip[3], dt, w, h);
+                    if (lightOn && !lightWas) log.add(EventLog.Kind.GESTURE, "LIGHTNING", t);
+                    lightWas = lightOn;
+
                     // finger gun: the laser is on for as long as the gun is shown (short grace so a flickering frame does not cut it)
                     for (int i = 0; i < HandSlots.N; i++) {
                         HandSlots.Slot sl = handSlots.slots[i];
                         Hand hd = sl.hand;
-                        if (md == GestureMode.HERO && hd != null && sl.raw == Gesture.FINGER_GUN) gunGrace[i] = 0.3;
+                        if (md == GestureMode.HERO && hd != null && sl.raw == Gesture.FINGER_GUN && i != lightA && i != lightB) gunGrace[i] = 0.3;
                         else gunGrace[i] = Math.max(0, gunGrace[i] - dt);
                         boolean on = md == GestureMode.HERO && hd != null && gunGrace[i] > 0;
                         if (on) {
@@ -647,12 +690,58 @@ public final class App {
                                 dx = nf == null ? 0 : hd.x[Hand.INDEX_TIP] - (nf.bx + nf.bw / 2);
                                 dy = nf == null ? -1 : hd.y[Hand.INDEX_TIP] - (nf.by + nf.bh / 2);
                             }
-                            fx.gunLaser(i, true, hd.x[Hand.INDEX_TIP], hd.y[Hand.INDEX_TIP], dx, dy, dt, w, h);
+                            // the beam goes straight out of the finger and stops at the first face it crosses
+                            double tx0 = hd.x[Hand.INDEX_TIP], ty0 = hd.y[Hand.INDEX_TIP];
+                            double[] hit = FaceTargets.firstHit(tx0, ty0, dx, dy, heroFace, -1); // any face the beam crosses, yours too (a beam starting inside a face passes through it)
+                            if (hit != null) {
+                                double dl = Math.hypot(dx, dy);
+                                fx.gunLaserTo(i, true, tx0, ty0, tx0 + dx / dl * hit[0], ty0 + dy / dl * hit[0], true, dt, w, h);
+                                if (!gunHitWas) log.add(EventLog.Kind.GESTURE, "LASER HIT", t);
+                            } else {
+                                fx.gunLaser(i, true, tx0, ty0, dx, dy, dt, w, h);
+                            }
+                            gunHitWas = hit != null;
                             if (!gunWas[i]) log.add(EventLog.Kind.GESTURE, "FINGER LASER", t);
                         } else {
                             fx.gunLaser(i, false, 0, 0, 0, 0, dt, w, h);
                         }
                         gunWas[i] = on;
+                    }
+
+                    // fireball: the rock-on sign charges a ball of fire in the hand and throws it the way the arm points
+                    for (int i = 0; i < HandSlots.N; i++) {
+                        HandSlots.Slot sl = handSlots.slots[i];
+                        Hand hd = sl.hand;
+                        boolean palm = md == GestureMode.HERO && hd != null && sl.raw == Gesture.ROCK;
+                        if (palm) { // not on the head (laser eyes); the other hand being near does not matter any more, a rock-on sign is never a clap
+                            for (Face hf : heroFace) if (hf != null && HeadTouch.touches(hd, hf)) palm = false;
+                        }
+                        palmGrace[i] = palm ? 0.2 : Math.max(0, palmGrace[i] - dt);
+                        if (hd == null || palmGrace[i] <= 0) {
+                            fx.fireball(i, false, 0, 0, 0, 0, 0, false, dt, w, h);
+                            armDir[i][0] = armDir[i][1] = 0;
+                            continue;
+                        }
+                        // the fireball flies the way the forearm points (wrist towards the fingers), like a Kamehameha
+                        double adx = hd.x[Hand.MIDDLE_MCP] - hd.x[Hand.WRIST], ady = hd.y[Hand.MIDDLE_MCP] - hd.y[Hand.WRIST], al = Math.hypot(adx, ady);
+                        if (al < 1e-6) { adx = 0; ady = -1; al = 1; }
+                        double[] ad = armDir[i];
+                        if (ad[0] == 0 && ad[1] == 0) { ad[0] = adx / al; ad[1] = ady / al; } // fresh sign: take the pose as it is
+                        else {
+                            ad[0] = ad[0] * 0.8 + adx / al * 0.2;
+                            ad[1] = ad[1] * 0.8 + ady / al * 0.2;
+                            double nl = Math.hypot(ad[0], ad[1]) + 1e-9;
+                            ad[0] /= nl;
+                            ad[1] /= nl;
+                        }
+                        double sx = hd.centerX(), sy = hd.centerY();
+                        int own = FaceTargets.owner(hd, heroFace);
+                        double reach = Math.max(0.28 * h, Math.min(FaceTargets.edgeDistance(sx, sy, ad[0], ad[1], w, h), 0.8 * h));
+                        double[] fh = FaceTargets.firstHit(sx, sy, ad[0], ad[1], heroFace, own);
+                        boolean onFace = fh != null && fh[0] < reach * 1.15;
+                        double ftx = sx + ad[0] * (onFace ? fh[0] : reach), fty = sy + ad[1] * (onFace ? fh[0] : reach);
+                        int tg = onFace ? (int) fh[1] : -1;
+                        if (fx.fireball(i, true, hd.centerX(), hd.centerY(), hd.size(), ftx, fty, tg >= 0, dt, w, h)) log.add(EventLog.Kind.GESTURE, tg >= 0 ? "FIREBALL AT FACE" : "FIREBALL", t);
                     }
 
                     // laser eyes: a hand pressed against the head or the eyes; aimed at the gaze point
@@ -664,19 +753,26 @@ public final class App {
                         if (md == GestureMode.HERO && i < ppl && hf != null) {
                             for (Hand hd : hands) {
                                 boolean isGun = false; // a finger gun is for shooting, it never triggers the eyes
-                                for (int k = 0; k < HandSlots.N; k++) if (handSlots.slots[k].hand == hd && gunGrace[k] > 0) isGun = true;
+                                for (int k = 0; k < HandSlots.N; k++) if (handSlots.slots[k].hand == hd && (gunGrace[k] > 0 || k == lightA || k == lightB)) isGun = true; // lightning hands never fire the eyes either
                                 if (isGun || !HeadTouch.touches(hd, hf)) continue;
                                 touching = true;
                                 covered |= HeadTouch.coversEyes(hd, hf);
                             }
                         }
-                        headHold[i] = touching ? Math.min(0.6, headHold[i] + dt) : Math.max(0, headHold[i] - 3 * dt);
+                        headHold[i] = touching ? Math.min(0.6, headHold[i] + dt) : Math.max(0, headHold[i] - dt); // a hand over the face makes tracking flicker: a dropped frame must not reset the hold
                         eyesOn[i] = headHold[i] >= 0.25 || (eyesOn[i] && headHold[i] > 0); // quick on, short grace when the hand leaves
                         laserWanted |= eyesOn[i];
                         double[] aim = laserAim(i, pr.analyzer.snapshot(t), dt, w, h);
                         boolean[] open = pr.face == null || covered ? new boolean[] {true, true} // a covered eye reads as closed: fire anyway
                             : new boolean[] {pr.analyzer.rightEyeOpen(), pr.analyzer.leftEyeOpen()};
-                        fx.updateLaser(i, eyesOn[i], hf, open, aim[0], aim[1], dt, w, h);
+                        boolean eyeHit = false; // a gaze that lands on (or near) another person's face hits that face
+                        if (eyesOn[i]) {
+                            int tf = FaceTargets.nearest(aim[0], aim[1], heroFace, i, 0.9);
+                            if (tf >= 0) { aim = new double[] {FaceTargets.cx(heroFace[tf]), FaceTargets.cy(heroFace[tf])}; eyeHit = true; }
+                        }
+                        if (eyeHit && !eyeHitWas) log.add(EventLog.Kind.GESTURE, "LASER HIT", t);
+                        if (i == 0 || eyeHit) eyeHitWas = eyeHit;
+                        fx.updateLaser(i, eyesOn[i], hf, open, aim[0], aim[1], eyeHit, dt, w, h);
                     }
                     fx.step(dt);
                     if (fx.laserOn() != wasLaser && laserWanted) log.add(EventLog.Kind.GESTURE, "LASER EYES", t);

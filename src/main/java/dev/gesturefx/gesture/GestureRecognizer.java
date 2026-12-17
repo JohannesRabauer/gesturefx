@@ -23,6 +23,8 @@ public final class GestureRecognizer {
     // finger extension score: enter above ENTER, stay until below EXIT
     private static final double FINGER_ENTER = 0.60, FINGER_EXIT = 0.40;
     private static final double THUMB_ENTER = 0.55, THUMB_EXIT = 0.40;
+    /** A finger gun needs the thumb clearly out, not just a loose thumb beside a pointing finger. */
+    private static final double GUN_ENTER = 0.70, GUN_EXIT = 0.52;
 
     private static final int[][] FINGERS = {
         {INDEX_MCP, INDEX_PIP, INDEX_DIP, INDEX_TIP}, {MIDDLE_MCP, MIDDLE_PIP, MIDDLE_DIP, MIDDLE_TIP},
@@ -30,7 +32,7 @@ public final class GestureRecognizer {
 
     private final boolean[] ext = new boolean[4];
     private final double[] score = new double[4];
-    private boolean thumbOut, thumbUp, pinch;
+    private boolean thumbOut, thumbUp, pinch, gun;
 
     /** Fingers (index..pinky) that were extended at the last {@link #classify}; index 0 = index finger. */
     public boolean[] extended() { return ext.clone(); }
@@ -47,7 +49,7 @@ public final class GestureRecognizer {
 
     public void reset() {
         java.util.Arrays.fill(ext, false);
-        thumbOut = thumbUp = pinch = false;
+        thumbOut = thumbUp = pinch = gun = false;
     }
 
     public Gesture classify(Hand h) {
@@ -65,6 +67,7 @@ public final class GestureRecognizer {
         }
         double ts = thumbScore(h, size);
         thumbOut = ts > (thumbOut ? THUMB_EXIT : THUMB_ENTER);
+        gun = ts > (gun ? GUN_EXIT : GUN_ENTER);
         int four = (index ? 1 : 0) + (middle ? 1 : 0) + (ring ? 1 : 0) + (pinky ? 1 : 0);
 
         double pd = dist3(h, THUMB_TIP, INDEX_TIP, 0.5 * ZW) / size;
@@ -79,7 +82,7 @@ public final class GestureRecognizer {
         if (four == 4) return Gesture.OPEN_PALM;
         if (index && middle && !ring && !pinky) return Gesture.PEACE;
         if (index && pinky && !middle && !ring) return thumbOut ? Gesture.LOVE : Gesture.ROCK;
-        if (index && !middle && !ring && !pinky) return thumbOut ? Gesture.FINGER_GUN : Gesture.POINT;
+        if (index && !middle && !ring && !pinky) return gun ? Gesture.FINGER_GUN : Gesture.POINT;
         return Gesture.NONE;
     }
 

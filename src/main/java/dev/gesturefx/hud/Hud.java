@@ -431,7 +431,9 @@ public final class Hud {
         new Entry("ROCK ON", "index + pinky up", "FIREWORKS", "Rock on", 0),
         new Entry("OK SIGN", "thumb + index circle, rest up", "STARBURST", "OK sign", 0),
         new Entry("FIST", "closed fist, thumb tucked", "FLAMING FISTS", "Fist", 1),
-        new Entry("FINGER GUN", "index + thumb out, aim with the finger", "LASER FROM THE FINGER", "Finger gun", 1),
+        new Entry("FINGER GUN", "index + thumb out, aim with the finger", "LASER, STOPS AT FACES", "Finger gun", 1),
+        new Entry("TOUCH FINGERTIPS", "touch two index fingertips, pull apart", "LIGHTNING (GUN OFF)", "Pointing", 1),
+        new Entry("ROCK ON", "index + pinky up; flies along the arm", "FIREBALL", "Rock on", 1),
         new Entry("HAND ON HEAD", "press a hand against head or eyes", "LASER EYES", "-", 1),
         new Entry("CLAP", "press hands together or fold them", "HULK SMASH", "-", 1),
         new Entry("POINT", "index finger out", "WRITE (INK STAYS)", "Pointing", 2),
@@ -468,17 +470,49 @@ public final class Hud {
         g.drawString(close, (float) (px + pw - 14 * s - g.getFontMetrics().stringWidth(close)), (float) (py + 23 * s));
 
         double pad = 16 * s, colW = (pw - 3 * pad) / 2;
-        double avail = ph - 70 * s - 4 * 20 * s;
-        double rh = Math.min(34 * s, avail / HAND_GUIDE.length);
+        double footer = 64 * s;                                   // key strip and the note about groups
+        // the right column is the longer one: DRAW + MUSIC + the face gestures (14 rows, 2 group headings, 2 titles)
+        double rh = Math.max(24 * s, Math.min(34 * s, (ph - 44 * s - footer - 2 * 22 * s - 2 * 20 * s - 12 * s) / 14));
 
-        // left: hand gestures in their groups
+        // left: HAPPY and HERO
         double x = px + pad, y = py + 44 * s;
         g.setFont(Theme.label(12.5 * s));
         g.setColor(Theme.CYAN);
         g.drawString("HAND GESTURES  /  ONE GROUP AT A TIME  /  KEYS 1-4", (float) x, (float) (y + 4 * s));
-        double ry = y + 16 * s;
+        guideGroups(g, info, x, y + 16 * s, colW, rh, 0, 1);
+
+        // right: DRAW and MUSIC, then face events
+        double fx = px + 2 * pad + colW, fy = py + 44 * s;
+        double fry = guideGroups(g, info, fx, fy + 16 * s, colW, rh, 2, 3);
+        fry += 14 * s;
+        g.setFont(Theme.label(12.5 * s));
+        g.setColor(new Color(180, 140, 255));
+        g.drawString("FACE  /  KEY 5  /  PAUSED IN HERO", (float) fx, (float) (fry + 4 * s));
+        fry += 18 * s;
+        for (Entry e : FACE_GUIDE) {
+            row(g, e, fx, fry, colW, rh, new Color(180, 140, 255), false, info.faceOn() ? 1f : 0.45f);
+            fry += rh;
+        }
+
+        // bottom strip: the keys and why there are groups
+        double by = py + ph - footer + 14 * s;
+        g.setColor(new Color(255, 255, 255, 30));
+        g.drawLine((int) (px + pad), (int) (by - 14 * s), (int) (px + pw - pad), (int) (by - 14 * s));
+        g.setFont(Theme.font(12.5 * s));
+        String[] keys = {"KEYS   1-4 GROUP   5 FACE   6 OVERLAY   7 / G GUIDE   T MUSIC TEACHER   K CAMERA   P PEOPLE   V VIRTUAL CAMERA",
+            "           C CALIBRATE GAZE   D MESH DOTS   H HIDE HUD   M CALM MODE   ESC QUIT"};
+        g.setColor(Theme.FG);
+        for (int i = 0; i < keys.length; i++) g.drawString(keys[i], (float) (px + pad), (float) (by + i * 16 * s));
+        g.setFont(Theme.font(12 * s));
+        g.setColor(Theme.alpha(Theme.MUTED, 0.9));
+        g.drawString("WHY GROUPS: look-alike hand shapes (fist / thumbs up, point / gun) are told apart by the group, so they are never mixed up.", (float) (px + pad), (float) (by + 36 * s));
+    }
+
+    /** Draws the guide rows of the groups from..to (inclusive) one below the other and returns where it stopped. */
+    private double guideGroups(Graphics2D g, Info info, double x, double ry, double colW, double rh, int from, int to) {
         int lastGroup = -1;
         for (Entry e : HAND_GUIDE) {
+            if (e.group() < from || e.group() > to) continue;
             boolean activeGroup = info.mode() == e.group();
             if (e.group() != lastGroup) {
                 lastGroup = e.group();
@@ -492,38 +526,7 @@ public final class Hud {
             row(g, e, x, ry, colW, rh, GROUP_COLOR[e.group()], live, activeGroup ? 1f : 0.62f);
             ry += rh;
         }
-
-        // right: face gestures, controls, and why the groups exist
-        double fx = px + 2 * pad + colW, fy = py + 44 * s;
-        g.setFont(Theme.label(12.5 * s));
-        g.setColor(new Color(180, 140, 255));
-        g.drawString("FACE  /  KEY 5  /  PAUSED IN HERO", (float) fx, (float) (fy + 4 * s));
-        double fry = fy + 18 * s, frh = Math.min(34 * s, rh);
-        for (Entry e : FACE_GUIDE) {
-            row(g, e, fx, fry, colW, frh, new Color(180, 140, 255), false, info.faceOn() ? 1f : 0.45f);
-            fry += frh;
-        }
-
-        double cy = fry + 14 * s;
-        g.setFont(Theme.label(12.5 * s));
-        g.setColor(Theme.PRIMARY);
-        g.drawString("CONTROLS", (float) fx, (float) cy);
-        String[][] keys = {{"1 2 3 4", "choose the gesture group (again = hands off)"}, {"5 6 7", "face effects / overlay / this guide"}, {"T", "MUSIC: show / hide the teacher"}, {"K", "next camera"},
-            {"P", "most people tracked at once (1-3, default 3)"}, {"V", "virtual camera for Teams / Zoom / OBS"}, {"C", "calibrate gaze (look at the centre)"}, {"D", "dense face-mesh dots"}, {"H", "hide the dashboard"}, {"M", "calm mode"}, {"ESC", "quit"}};
-        g.setFont(Theme.font(13 * s));
-        double ky = cy;
-        for (String[] k : keys) {
-            ky += 18 * s;
-            if (ky > py + ph - 56 * s) break;
-            g.setColor(Theme.FG);
-            g.drawString(k[0], (float) fx, (float) ky);
-            g.setColor(Theme.MUTED);
-            g.drawString(k[1], (float) (fx + 78 * s), (float) ky);
-        }
-        g.setFont(Theme.font(12 * s));
-        g.setColor(Theme.alpha(Theme.MUTED, 0.9));
-        String[] why = {"WHY GROUPS: look-alike hand shapes (fist / thumbs up,", "point / gun) are told apart by the group, so they", "are never mixed up. In HERO the finger gun fires."};
-        for (int i = 0; i < why.length; i++) g.drawString(why[i], (float) fx, (float) (py + ph - 40 * s + i * 14 * s));
+        return ry;
     }
 
     private static boolean containsWord(String label, String m) {
@@ -545,7 +548,7 @@ public final class Hud {
         String eff = e.effect();
         g.drawString(eff, (float) (x + w - g.getFontMetrics().stringWidth(eff)), (float) (ry + 13 * s));
         g.setColor(Theme.alpha(Theme.MUTED, alpha));
-        g.drawString(e.how(), (float) x, (float) (ry + 13 * s + Math.min(15 * s, rh - 18 * s)));
+        g.drawString(e.how(), (float) x, (float) (ry + 13 * s + Math.max(12 * s, Math.min(15 * s, rh - 14 * s))));
     }
 
     // ------------------------------------------------------------------ timeline
