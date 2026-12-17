@@ -51,7 +51,7 @@ thumbs up, pointing and finger gun) are told apart by the group. Both hands gest
 The full MUSIC list is in [Making music](#making-music).
 Face events work alongside: wink, big smile, mouth open (rainbow breath), eyebrows up, surprise, mood changes and looking
 away. Drawings stay on screen until you erase or clear them. The pictures above and on the
-[project page](docs/index.html) (except the webcam shot, an AI-generated stand-in photo with the app's real effects drawn over it by `FxBench photo`) are rendered by the app's own effect engine (`FxBench docs`), and so are the moving clips on the project page (`FxBench clips`).
+[project page](docs/index.html) (except the webcam shot, an AI-generated stand-in photo with the app's real effects drawn over it by `FxBench photo`) are rendered by the app's own effect engine (`FxBench docs`), and so are the moving clips on the project page (`FxBench clips`). The people in the project page's webcam clips are AI-generated images; the effects on them are drawn by the app (`FxBench people`).
 
 ## Making music
 Press `4`, show your hands and play. The picture is split in two: the **right half is a synth**, the **left half is the
@@ -242,8 +242,10 @@ MediaPipe palm + hand landmarks, YuNet, MediaPipe face mesh (Apache-2.0), Mobile
 `SelfTest`, `HudPreview` render/inspect still photos without a camera; `FxBench sheets <dir>` renders every effect on a synthetic scene.
 `FxBench docs <dir>` renders the website's effect stills and `FxBench clips <dir>` renders every effect as a looping PNG
 sequence (960x540, 30 fps, 3 to 6.4 seconds, seeded, so every run gives the same frames) plus a `featured` montage of six effects.
-`tools/make-clips.ps1` runs the clips mode and encodes the frames with ffmpeg into `docs/clips/` (WebM and MP4) for the
-[project page](docs/index.html).
+`FxBench people <photoDir> <outDir>` draws five of the effects over the webcam photos in `assets/photos/` (AI-generated
+pictures of invented people), each effect placed on the hand in its photo, as looping PNG sequences plus a `people` montage.
+`tools/make-clips.ps1` runs both modes and encodes the frames with ffmpeg into `docs/clips/` (WebM and MP4), with a still
+per people clip in `docs/img/`, for the [project page](docs/index.html).
 
 The models are third-party: check each one's license (OpenCV model zoo, MediaPipe, Hugging Face) before redistributing. The font is Share Tech Mono (OFL).
 ### Archived: lightsaber

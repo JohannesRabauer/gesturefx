@@ -23,7 +23,7 @@ import javax.imageio.ImageIO;
 
 /**
  * Drives EffectManager with synthetic hands/faces, no camera or models needed.
- * Usage: FxBench bench | sheets outDir | fps outDir | docs outDir | clips outDir
+ * Usage: FxBench bench | sheets outDir | fps outDir | docs outDir | clips outDir | people photoDir outDir
  */
 public final class FxBench {
     interface Scene { void tick(EffectManager fx, int w, int h, int i, double t, double dt); }
@@ -73,9 +73,17 @@ public final class FxBench {
 
     static boolean docBackground; // website screenshots: dark HUD-coloured backdrop instead of the grey test wall
 
+    static BufferedImage backdrop;    // people clips: the photo the effects are drawn over
+
     static BufferedImage background(int w, int h) {
         BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_3BYTE_BGR);
         Graphics2D g = img.createGraphics();
+        if (backdrop != null) {
+            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+            g.drawImage(backdrop, 0, 0, w, h, null);
+            g.dispose();
+            return img;
+        }
         if (docBackground) {
             g.setPaint(new java.awt.RadialGradientPaint(w * 0.5f, h * 0.55f, w * 0.7f, new float[] {0f, 1f}, new Color[] {new Color(0x1B2433), new Color(0x0A0E14)}));
             g.fillRect(0, 0, w, h);
@@ -324,6 +332,49 @@ public final class FxBench {
             musicClip()};
     }
 
+    // ------------------------------------------------------------------ people (the same effects over webcam photos)
+
+    static final double PHOTO_W = 1672; // the photos in assets/photos; all positions below are pixels in them
+
+    /** A hand from (landmark, x, y) triples in photo pixels, scaled by {@code k}. Only the landmarks its effect reads are given. */
+    static Hand posed(double k, double... lm) {
+        Hand h = new Hand(1f);
+        for (int j = 0; j < lm.length; j += 3) {
+            h.x[(int) lm[j]] = lm[j + 1] * k;
+            h.y[(int) lm[j]] = lm[j + 2] * k;
+        }
+        return h;
+    }
+
+    /** Still hands showing one gesture for the first {@code hold} frames of every {@code every}. One landmark list per hand. */
+    static Scene posed(Gesture gs, int every, int hold, double[]... hands) {
+        return (fx, w, h, i, t, dt) -> {
+            for (int sl = 0; sl < hands.length && i % every < hold; sl++) fx.hand(sl, dt, w, h, gs, posed(w / PHOTO_W, hands[sl]), i % every == 0, t);
+            fx.step(dt);
+        };
+    }
+
+    /** Lightning between two still fingertips. */
+    static Scene lightning(double x0, double y0, double x1, double y1) {
+        return (fx, w, h, i, t, dt) -> {
+            double k = w / PHOTO_W;
+            fx.lightning(true, x0 * k, y0 * k, x1 * k, y1 * k, dt, w, h);
+            fx.step(dt);
+        };
+    }
+
+    /** One clip per photo: people-NAME is drawn over NAME.jpg, the effect placed on the hand in that photo. */
+    static Clip[] people() {
+        return new Clip[] {
+            new Clip("people-hearts", posed(Gesture.POINT, 90, 90, new double[] {INDEX_TIP, 502, 352}), 90, 90, 15),
+            new Clip("people-rainbow", posed(Gesture.OPEN_PALM, 119, 119, new double[] {WRIST, 395, 670, MIDDLE_MCP, 430, 400}), 119, 238, 15),
+            new Clip("people-fists", posed(Gesture.FIST, 90, 90,
+                new double[] {WRIST, 545, 825, MIDDLE_MCP, 550, 635, INDEX_MCP, 470, 635, PINKY_MCP, 630, 625},
+                new double[] {WRIST, 1150, 835, MIDDLE_MCP, 1150, 645, INDEX_MCP, 1080, 645, PINKY_MCP, 1220, 655}), 90, 45, 15),
+            new Clip("people-thumbs", posed(Gesture.THUMBS_UP, 150, 40, new double[] {THUMB_TIP, 475, 420}), 150, 280, 8), // a short thumbs up 20 frames in, then the confetti falls out of the picture
+            new Clip("people-lightning", lightning(725, 572, 965, 576), 96, 96, 6)};
+    }
+
     /** {@code top} drawn over {@code base} at the given opacity. */
     static BufferedImage blend(BufferedImage base, BufferedImage top, double alpha) {
         Graphics2D g = base.createGraphics();
@@ -362,16 +413,16 @@ public final class FxBench {
         }
     }
 
-    /** dir/featured: {@code seg} frames of each named clip back to back, cross-faded over {@code fade} frames, the last into the first. */
-    static void montage(File dir, Clip[] all, String[] names, int seg, int fade) throws Exception {
-        new File(dir, "featured").mkdirs();
+    /** dir/out: {@code seg} frames of each named clip back to back, cross-faded over {@code fade} frames, the last into the first. */
+    static void montage(File dir, String out, Clip[] all, String[] names, int seg, int fade) throws Exception {
+        new File(dir, out).mkdirs();
         int[] len = new int[names.length];
         for (int k = 0; k < names.length; k++) for (Clip c : all) if (c.name().equals(names[k])) len[k] = c.frames();
         for (int j = 0; j < names.length * seg; j++) {
             int k = j / seg, l = j % seg, prev = (k + names.length - 1) % names.length;
             BufferedImage img = ImageIO.read(frameFile(dir, names[k], l % len[k]));
             if (l < fade) img = blend(ImageIO.read(frameFile(dir, names[prev], (seg + l) % len[prev])), img, (l + 1.0) / (fade + 1));
-            ImageIO.write(img, "png", frameFile(dir, "featured", j));
+            ImageIO.write(img, "png", frameFile(dir, out, j));
         }
     }
 
@@ -497,13 +548,22 @@ public final class FxBench {
             }
             return;
         }
+        if (mode.equals("people")) { // the website's webcam clips: the effects over the photos in a[1], plus a montage
+            Clip[] all = people();
+            for (Clip c : all) {
+                backdrop = ImageIO.read(new File(a[1], c.name().substring("people-".length()) + ".jpg"));
+                clip(new File(a[2]), c, 960, 540, 30, 7);
+            }
+            montage(new File(a[2]), "people", all, new String[] {"people-rainbow", "people-fists", "people-hearts", "people-lightning", "people-thumbs"}, 90, 12);
+            return;
+        }
         String dir = a[1];
         new File(dir).mkdirs();
         if (mode.equals("clips")) { // one looping PNG sequence per effect for the project website, plus a montage
             docBackground = true;
             Clip[] all = clips();
             for (Clip c : all) clip(new File(dir), c, 960, 540, 30, 7);
-            montage(new File(dir), all, new String[] {"laser-eyes", "rainbow", "fireball", "lightning", "hulk-smash", "fireworks"}, 75, 12);
+            montage(new File(dir), "featured", all, new String[] {"laser-eyes", "rainbow", "fireball", "lightning", "hulk-smash", "fireworks"}, 75, 12);
             return;
         }
         if (mode.equals("docs")) { // one picture per effect for the project website
